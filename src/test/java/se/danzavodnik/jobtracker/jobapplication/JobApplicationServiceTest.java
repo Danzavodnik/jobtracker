@@ -1,0 +1,146 @@
+package se.danzavodnik.jobtracker.jobapplication;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import se.danzavodnik.jobtracker.jobapplication.dto.CreateJobApplicationRequest;
+import se.danzavodnik.jobtracker.jobapplication.dto.UpdateJobApplicationRequest;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class JobApplicationServiceTest {
+
+    @Mock
+    private JobApplicationRepository repository;
+
+    @InjectMocks
+    private JobApplicationService service;
+
+    private JobApplication existingApplication() {
+        JobApplication application = new JobApplication("Javautvecklare", "Acme AB", ApplicationSource.MANUAL);
+        application.setLocation("Stockholm");
+        return application;
+    }
+
+    // ---------- findAll ----------
+
+    @Test
+    void findAll_withoutStatus_returnsAllNewestFirst() {
+        when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(existingApplication()));
+
+        List<JobApplication> result = service.findAll(null);
+
+        assertThat(result).hasSize(1);
+        verify(repository, never()).findByStatusOrderByCreatedAtDesc(any());
+    }
+
+    @Test
+    void findAll_withStatus_filtersOnStatus() {
+        when(repository.findByStatusOrderByCreatedAtDesc(ApplicationStatus.APPLIED)).thenReturn(List.of());
+
+        service.findAll(ApplicationStatus.APPLIED);
+
+        verify(repository).findByStatusOrderByCreatedAtDesc(ApplicationStatus.APPLIED);
+        verify(repository, never()).findAllByOrderByCreatedAtDesc();
+    }
+
+    // ---------- findById ----------
+
+    @Test
+    void findById_throwsNotFound_whenMissing() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.findById(99L))
+                .isInstanceOf(JobApplicationNotFoundException.class)
+                .hasMessageContaining("99");
+    }
+
+    // ---------- create ----------
+
+    @Test
+    void create_setsManualSourceAndInterestedStatus() {
+        when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
+        var request = new CreateJobApplicationRequest(
+                "Javautvecklare", "Acme AB", "Stockholm", "https://example.com", LocalDate.of(2026, 12, 31), "Anteckning");
+
+        JobApplication result = service.create(request);
+
+        assertThat(result.getTitle()).isEqualTo("Javautvecklare");
+        assertThat(result.getCompany()).isEqualTo("Acme AB");
+        assertThat(result.getDeadline()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(result.getSource()).isEqualTo(ApplicationSource.MANUAL);
+        assertThat(result.getStatus()).isEqualTo(ApplicationStatus.INTERESTED);
+        verify(repository).save(any(JobApplication.class));
+    }
+
+    // ---------- update ----------
+
+    @Test
+    void update_changesFields_withoutCallingSave() {
+        JobApplication existing = existingApplication();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        var request = new UpdateJobApplicationRequest(
+                "Backendutvecklare", "Beta AB", "Göteborg", null, null, "Ny anteckning");
+
+        JobApplication result = service.update(1L, request);
+
+        assertThat(result.getTitle()).isEqualTo("Backendutvecklare");
+        assertThat(result.getCompany()).isEqualTo("Beta AB");
+        assertThat(result.getLocation()).isEqualTo("Göteborg");
+        assertThat(result.getNotes()).isEqualTo("Ny anteckning");
+        // dirty checking: inom en transaktion sparar Hibernate ändringarna själv
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void update_throwsNotFound_whenMissing() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+        var request = new UpdateJobApplicationRequest("Titel", "Företag", null, null, null, null);
+
+        assertThatThrownBy(() -> service.update(99L, request))
+                .isInstanceOf(JobApplicationNotFoundException.class);
+    }
+
+    // ---------- updateStatus ----------
+
+    @Test
+    void updateStatus_changesStatus() {
+        JobApplication existing = existingApplication();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        JobApplication result = service.updateStatus(1L, ApplicationStatus.INTERVIEW);
+
+        assertThat(result.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
+    }
+
+    // ---------- delete ----------
+
+    @Test
+    void delete_removesApplication_whenItExists() {
+        JobApplication existing = existingApplication();
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        service.delete(1L);
+
+        verify(repository).delete(existing);
+    }
+
+    @Test
+    void delete_throwsNotFound_andDeletesNothing_whenMissing() {
+        when(repository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(99L))
+                .isInstanceOf(JobApplicationNotFoundException.class);
+        verify(repository, never()).delete(any());
+    }
+}
