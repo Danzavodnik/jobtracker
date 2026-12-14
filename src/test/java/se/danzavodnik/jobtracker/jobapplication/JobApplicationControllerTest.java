@@ -3,10 +3,12 @@ package se.danzavodnik.jobtracker.jobapplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import se.danzavodnik.jobtracker.auth.SecurityConfig;
 
 import java.util.List;
 
@@ -16,9 +18,17 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static se.danzavodnik.jobtracker.TestAuth.asUser;
 
+/**
+ * @Import(SecurityConfig.class): utan den använder testet Spring Boots standardsäkerhet
+ * i stället för våra egna regler.
+ */
 @WebMvcTest(JobApplicationController.class)
+@Import(SecurityConfig.class)
 class JobApplicationControllerTest {
+
+    private static final Long USER = 1L;
 
     @Autowired
     private MockMvc mockMvc;
@@ -28,18 +38,28 @@ class JobApplicationControllerTest {
 
     /** Skapar en entitet med ett id, som om den hade sparats i databasen. */
     private JobApplication application(Long id, String title) {
-        JobApplication application = new JobApplication(title, "Acme AB", ApplicationSource.MANUAL);
+        JobApplication application = new JobApplication(USER, title, "Acme AB", ApplicationSource.MANUAL);
         ReflectionTestUtils.setField(application, "id", id);
         return application;
+    }
+
+    // ---------- säkerhet ----------
+
+    @Test
+    void request_withoutToken_returns401() throws Exception {
+        mockMvc.perform(get("/api/applications"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(service);
     }
 
     // ---------- GET ----------
 
     @Test
-    void getAll_returns200AndList() throws Exception {
-        when(service.findAll(null)).thenReturn(List.of(application(1L, "Javautvecklare"), application(2L, "Backendutvecklare")));
+    void getAll_returns200AndList_forLoggedInUser() throws Exception {
+        when(service.findAll(USER, null)).thenReturn(List.of(application(1L, "Javautvecklare"), application(2L, "Backendutvecklare")));
 
-        mockMvc.perform(get("/api/applications"))
+        mockMvc.perform(get("/api/applications").with(asUser(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].title").value("Javautvecklare"))
@@ -47,26 +67,26 @@ class JobApplicationControllerTest {
     }
 
     @Test
-    void getAll_withStatusParam_passesStatusToService() throws Exception {
-        when(service.findAll(ApplicationStatus.APPLIED)).thenReturn(List.of());
+    void getAll_withStatusParam_passesUserAndStatusToService() throws Exception {
+        when(service.findAll(USER, ApplicationStatus.APPLIED)).thenReturn(List.of());
 
-        mockMvc.perform(get("/api/applications").param("status", "APPLIED"))
+        mockMvc.perform(get("/api/applications").param("status", "APPLIED").with(asUser(USER)))
                 .andExpect(status().isOk());
 
-        verify(service).findAll(ApplicationStatus.APPLIED);
+        verify(service).findAll(USER, ApplicationStatus.APPLIED);
     }
 
     @Test
     void getAll_withInvalidStatus_returns400() throws Exception {
-        mockMvc.perform(get("/api/applications").param("status", "HIRED"))
+        mockMvc.perform(get("/api/applications").param("status", "HIRED").with(asUser(USER)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void getById_returns404_whenMissing() throws Exception {
-        when(service.findById(99L)).thenThrow(new JobApplicationNotFoundException(99L));
+        when(service.findById(USER, 99L)).thenThrow(new JobApplicationNotFoundException(99L));
 
-        mockMvc.perform(get("/api/applications/99"))
+        mockMvc.perform(get("/api/applications/99").with(asUser(USER)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
@@ -75,9 +95,9 @@ class JobApplicationControllerTest {
 
     @Test
     void create_returns201WithLocationHeader() throws Exception {
-        when(service.create(any())).thenReturn(application(7L, "Javautvecklare"));
+        when(service.create(eq(USER), any())).thenReturn(application(7L, "Javautvecklare"));
 
-        mockMvc.perform(post("/api/applications")
+        mockMvc.perform(post("/api/applications").with(asUser(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"title": "Javautvecklare", "company": "Acme AB"}
@@ -90,7 +110,7 @@ class JobApplicationControllerTest {
 
     @Test
     void create_returns400_whenTitleAndCompanyAreMissing() throws Exception {
-        mockMvc.perform(post("/api/applications")
+        mockMvc.perform(post("/api/applications").with(asUser(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"title": "", "location": "Stockholm"}
@@ -99,7 +119,7 @@ class JobApplicationControllerTest {
                 .andExpect(jsonPath("$.errors.title").exists())
                 .andExpect(jsonPath("$.errors.company").exists());
 
-        verify(service, never()).create(any());
+        verify(service, never()).create(any(), any());
     }
 
     // ---------- PATCH ----------
@@ -108,9 +128,9 @@ class JobApplicationControllerTest {
     void updateStatus_returns200WithNewStatus() throws Exception {
         JobApplication updated = application(1L, "Javautvecklare");
         updated.setStatus(ApplicationStatus.APPLIED);
-        when(service.updateStatus(1L, ApplicationStatus.APPLIED)).thenReturn(updated);
+        when(service.updateStatus(USER, 1L, ApplicationStatus.APPLIED)).thenReturn(updated);
 
-        mockMvc.perform(patch("/api/applications/1/status")
+        mockMvc.perform(patch("/api/applications/1/status").with(asUser(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"status": "APPLIED"}
@@ -121,23 +141,23 @@ class JobApplicationControllerTest {
 
     @Test
     void updateStatus_returns400_forUnknownStatus() throws Exception {
-        mockMvc.perform(patch("/api/applications/1/status")
+        mockMvc.perform(patch("/api/applications/1/status").with(asUser(USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"status": "HIRED"}
                                 """))
                 .andExpect(status().isBadRequest());
 
-        verify(service, never()).updateStatus(eq(1L), any());
+        verify(service, never()).updateStatus(any(), any(), any());
     }
 
     // ---------- DELETE ----------
 
     @Test
     void delete_returns204() throws Exception {
-        mockMvc.perform(delete("/api/applications/1"))
+        mockMvc.perform(delete("/api/applications/1").with(asUser(USER)))
                 .andExpect(status().isNoContent());
 
-        verify(service).delete(1L);
+        verify(service).delete(USER, 1L);
     }
 }

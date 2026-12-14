@@ -13,6 +13,10 @@ public class JobApplication {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // Ägaren lagras som ett id, inte som ett AppUser-objekt: ansökan behöver aldrig ladda användaren.
+    @Column(nullable = false, updatable = false)
+    private Long ownerId;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -47,7 +51,8 @@ public class JobApplication {
         // krävs av JPA
     }
 
-    public JobApplication(String title, String company, ApplicationSource source) {
+    public JobApplication(Long ownerId, String title, String company, ApplicationSource source) {
+        this.ownerId = ownerId;
         this.title = title;
         this.company = company;
         this.source = source;
@@ -69,6 +74,7 @@ public class JobApplication {
     // --- getters ---
 
     public Long getId() { return id; }
+    public Long getOwnerId() { return ownerId; }
     public String getTitle() { return title; }
     public String getCompany() { return company; }
     public String getLocation() { return location; }

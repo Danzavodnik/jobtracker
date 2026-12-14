@@ -26,8 +26,8 @@ class SavedSearchSchedulerTest {
 
     @Test
     void oneFailingSearch_doesNotStopTheOthers() {
-        SavedSearch failing = new SavedSearch("Trasig", "java");
-        SavedSearch working = new SavedSearch("Fungerar", "python");
+        SavedSearch failing = new SavedSearch(1L, "Trasig", "java");
+        SavedSearch working = new SavedSearch(2L, "Fungerar", "python");
         when(savedSearchRepository.findAll()).thenReturn(List.of(failing, working));
         when(savedSearchService.run(failing))
                 .thenThrow(new PlatsbankenUnavailableException("down", new RuntimeException()));

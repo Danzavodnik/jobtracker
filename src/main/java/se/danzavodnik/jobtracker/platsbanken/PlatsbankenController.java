@@ -4,8 +4,11 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import se.danzavodnik.jobtracker.auth.CurrentUser;
 import se.danzavodnik.jobtracker.jobapplication.JobApplication;
 import se.danzavodnik.jobtracker.jobapplication.dto.JobApplicationResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenSearchResult;
@@ -24,15 +27,17 @@ public class PlatsbankenController {
 
     @GetMapping("/search")
     public PlatsbankenSearchResult search(
+            @AuthenticationPrincipal Jwt jwt,
             @RequestParam @NotBlank String q,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
             @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        return service.search(q, limit, offset);
+        return service.search(CurrentUser.id(jwt), q, limit, offset);
     }
 
     @PostMapping("/ads/{adId}/import")
-    public ResponseEntity<JobApplicationResponse> importAd(@PathVariable String adId) {
-        JobApplication imported = service.importAd(adId);
+    public ResponseEntity<JobApplicationResponse> importAd(@AuthenticationPrincipal Jwt jwt,
+                                                           @PathVariable String adId) {
+        JobApplication imported = service.importAd(CurrentUser.id(jwt), adId);
 
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/api/applications/{id}")

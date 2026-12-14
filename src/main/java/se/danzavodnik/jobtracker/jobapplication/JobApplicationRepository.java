@@ -4,14 +4,21 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
+/**
+ * Alla frågor filtrerar på ägare. Det finns medvetet ingen metod som hämtar "alla ansökningar"
+ * för användning i API:et – på så sätt kan ingen controller råka visa någon annans data.
+ */
 public interface JobApplicationRepository extends JpaRepository<JobApplication, Long> {
 
-    List<JobApplication> findAllByOrderByCreatedAtDesc();
+    List<JobApplication> findByOwnerIdOrderByCreatedAtDesc(Long ownerId);
 
-    List<JobApplication> findByStatusOrderByCreatedAtDesc(ApplicationStatus status);
+    List<JobApplication> findByOwnerIdAndStatusOrderByCreatedAtDesc(Long ownerId, ApplicationStatus status);
 
-    boolean existsByExternalId(String externalId);
+    Optional<JobApplication> findByIdAndOwnerId(Long id, Long ownerId);
 
-    List<JobApplication> findByExternalIdIn(Collection<String> externalIds);
+    boolean existsByOwnerIdAndExternalId(Long ownerId, String externalId);
+
+    List<JobApplication> findByOwnerIdAndExternalIdIn(Long ownerId, Collection<String> externalIds);
 }

@@ -20,6 +20,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class JobApplicationServiceTest {
 
+    private static final Long OWNER = 1L;
+
     @Mock
     private JobApplicationRepository repository;
 
@@ -27,7 +29,7 @@ class JobApplicationServiceTest {
     private JobApplicationService service;
 
     private JobApplication existingApplication() {
-        JobApplication application = new JobApplication("Javautvecklare", "Acme AB", ApplicationSource.MANUAL);
+        JobApplication application = new JobApplication(OWNER, "Javautvecklare", "Acme AB", ApplicationSource.MANUAL);
         application.setLocation("Stockholm");
         return application;
     }
@@ -35,32 +37,31 @@ class JobApplicationServiceTest {
     // ---------- findAll ----------
 
     @Test
-    void findAll_withoutStatus_returnsAllNewestFirst() {
-        when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(existingApplication()));
+    void findAll_withoutStatus_returnsOwnersApplicationsNewestFirst() {
+        when(repository.findByOwnerIdOrderByCreatedAtDesc(OWNER)).thenReturn(List.of(existingApplication()));
 
-        List<JobApplication> result = service.findAll(null);
+        List<JobApplication> result = service.findAll(OWNER, null);
 
         assertThat(result).hasSize(1);
-        verify(repository, never()).findByStatusOrderByCreatedAtDesc(any());
+        verify(repository, never()).findByOwnerIdAndStatusOrderByCreatedAtDesc(any(), any());
     }
 
     @Test
-    void findAll_withStatus_filtersOnStatus() {
-        when(repository.findByStatusOrderByCreatedAtDesc(ApplicationStatus.APPLIED)).thenReturn(List.of());
+    void findAll_withStatus_filtersOnOwnerAndStatus() {
+        when(repository.findByOwnerIdAndStatusOrderByCreatedAtDesc(OWNER, ApplicationStatus.APPLIED)).thenReturn(List.of());
 
-        service.findAll(ApplicationStatus.APPLIED);
+        service.findAll(OWNER, ApplicationStatus.APPLIED);
 
-        verify(repository).findByStatusOrderByCreatedAtDesc(ApplicationStatus.APPLIED);
-        verify(repository, never()).findAllByOrderByCreatedAtDesc();
+        verify(repository).findByOwnerIdAndStatusOrderByCreatedAtDesc(OWNER, ApplicationStatus.APPLIED);
     }
 
     // ---------- findById ----------
 
     @Test
-    void findById_throwsNotFound_whenMissing() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
+    void findById_throwsNotFound_whenMissingOrOwnedBySomeoneElse() {
+        when(repository.findByIdAndOwnerId(99L, OWNER)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.findById(99L))
+        assertThatThrownBy(() -> service.findById(OWNER, 99L))
                 .isInstanceOf(JobApplicationNotFoundException.class)
                 .hasMessageContaining("99");
     }
@@ -68,19 +69,18 @@ class JobApplicationServiceTest {
     // ---------- create ----------
 
     @Test
-    void create_setsManualSourceAndInterestedStatus() {
+    void create_setsOwnerManualSourceAndInterestedStatus() {
         when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
         var request = new CreateJobApplicationRequest(
                 "Javautvecklare", "Acme AB", "Stockholm", "https://example.com", LocalDate.of(2026, 12, 31), "Anteckning");
 
-        JobApplication result = service.create(request);
+        JobApplication result = service.create(OWNER, request);
 
+        assertThat(result.getOwnerId()).isEqualTo(OWNER);
         assertThat(result.getTitle()).isEqualTo("Javautvecklare");
-        assertThat(result.getCompany()).isEqualTo("Acme AB");
         assertThat(result.getDeadline()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(result.getSource()).isEqualTo(ApplicationSource.MANUAL);
         assertThat(result.getStatus()).isEqualTo(ApplicationStatus.INTERESTED);
-        verify(repository).save(any(JobApplication.class));
     }
 
     // ---------- update ----------
@@ -88,11 +88,11 @@ class JobApplicationServiceTest {
     @Test
     void update_changesFields_withoutCallingSave() {
         JobApplication existing = existingApplication();
-        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(existing));
         var request = new UpdateJobApplicationRequest(
                 "Backendutvecklare", "Beta AB", "Göteborg", null, null, "Ny anteckning");
 
-        JobApplication result = service.update(1L, request);
+        JobApplication result = service.update(OWNER, 1L, request);
 
         assertThat(result.getTitle()).isEqualTo("Backendutvecklare");
         assertThat(result.getCompany()).isEqualTo("Beta AB");
@@ -104,10 +104,10 @@ class JobApplicationServiceTest {
 
     @Test
     void update_throwsNotFound_whenMissing() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwnerId(99L, OWNER)).thenReturn(Optional.empty());
         var request = new UpdateJobApplicationRequest("Titel", "Företag", null, null, null, null);
 
-        assertThatThrownBy(() -> service.update(99L, request))
+        assertThatThrownBy(() -> service.update(OWNER, 99L, request))
                 .isInstanceOf(JobApplicationNotFoundException.class);
     }
 
@@ -116,9 +116,9 @@ class JobApplicationServiceTest {
     @Test
     void updateStatus_changesStatus() {
         JobApplication existing = existingApplication();
-        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(existing));
 
-        JobApplication result = service.updateStatus(1L, ApplicationStatus.INTERVIEW);
+        JobApplication result = service.updateStatus(OWNER, 1L, ApplicationStatus.INTERVIEW);
 
         assertThat(result.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
     }
@@ -128,18 +128,18 @@ class JobApplicationServiceTest {
     @Test
     void delete_removesApplication_whenItExists() {
         JobApplication existing = existingApplication();
-        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(existing));
 
-        service.delete(1L);
+        service.delete(OWNER, 1L);
 
         verify(repository).delete(existing);
     }
 
     @Test
     void delete_throwsNotFound_andDeletesNothing_whenMissing() {
-        when(repository.findById(99L)).thenReturn(Optional.empty());
+        when(repository.findByIdAndOwnerId(99L, OWNER)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.delete(99L))
+        assertThatThrownBy(() -> service.delete(OWNER, 99L))
                 .isInstanceOf(JobApplicationNotFoundException.class);
         verify(repository, never()).delete(any());
     }

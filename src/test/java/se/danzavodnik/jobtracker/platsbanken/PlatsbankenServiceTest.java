@@ -27,6 +27,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PlatsbankenServiceTest {
 
+    private static final Long OWNER = 1L;
+
     @Mock
     private PlatsbankenClient client;
 
@@ -56,11 +58,11 @@ class PlatsbankenServiceTest {
                 new PlatsbankenSearchResponse.Total(2),
                 List.of(ad("111", "Javautvecklare"), ad("222", "Backendutvecklare"))));
 
-        JobApplication alreadyImported = new JobApplication("Javautvecklare", "Acme AB", ApplicationSource.PLATSBANKEN);
+        JobApplication alreadyImported = new JobApplication(OWNER, "Javautvecklare", "Acme AB", ApplicationSource.PLATSBANKEN);
         alreadyImported.setExternalId("111");
-        when(repository.findByExternalIdIn(List.of("111", "222"))).thenReturn(List.of(alreadyImported));
+        when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("111", "222"))).thenReturn(List.of(alreadyImported));
 
-        PlatsbankenSearchResult result = service.search("java", 20, 0);
+        PlatsbankenSearchResult result = service.search(OWNER, "java", 20, 0);
 
         assertThat(result.total()).isEqualTo(2);
         assertThat(result.ads()).hasSize(2);
@@ -72,9 +74,9 @@ class PlatsbankenServiceTest {
     @Test
     void search_handlesEmptyResponse() {
         when(client.search("ingenting", 20, 0)).thenReturn(new PlatsbankenSearchResponse(null, null));
-        when(repository.findByExternalIdIn(List.of())).thenReturn(List.of());
+        when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of())).thenReturn(List.of());
 
-        PlatsbankenSearchResult result = service.search("ingenting", 20, 0);
+        PlatsbankenSearchResult result = service.search(OWNER, "ingenting", 20, 0);
 
         assertThat(result.total()).isZero();
         assertThat(result.ads()).isEmpty();
@@ -84,11 +86,11 @@ class PlatsbankenServiceTest {
 
     @Test
     void importAd_mapsAdToJobApplication() {
-        when(repository.existsByExternalId("111")).thenReturn(false);
+        when(repository.existsByOwnerIdAndExternalId(OWNER, "111")).thenReturn(false);
         when(client.findAd("111")).thenReturn(Optional.of(ad("111", "Javautvecklare")));
         when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        JobApplication result = service.importAd("111");
+        JobApplication result = service.importAd(OWNER, "111");
 
         assertThat(result.getTitle()).isEqualTo("Javautvecklare");
         assertThat(result.getCompany()).isEqualTo("Acme AB");
@@ -98,16 +100,17 @@ class PlatsbankenServiceTest {
         assertThat(result.getExternalId()).isEqualTo("111");
         assertThat(result.getSource()).isEqualTo(ApplicationSource.PLATSBANKEN);
         assertThat(result.getStatus()).isEqualTo(ApplicationStatus.INTERESTED);
+        assertThat(result.getOwnerId()).isEqualTo(OWNER);
     }
 
     @Test
     void importAd_usesFallback_whenEmployerIsMissing() {
         PlatsbankenAd withoutEmployer = new PlatsbankenAd("333", "Utvecklare", null, null, null, null, null, false);
-        when(repository.existsByExternalId("333")).thenReturn(false);
+        when(repository.existsByOwnerIdAndExternalId(OWNER, "333")).thenReturn(false);
         when(client.findAd("333")).thenReturn(Optional.of(withoutEmployer));
         when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        JobApplication result = service.importAd("333");
+        JobApplication result = service.importAd(OWNER, "333");
 
         assertThat(result.getCompany()).isEqualTo(PlatsbankenService.UNKNOWN_EMPLOYER);
         assertThat(result.getDeadline()).isNull();
@@ -116,9 +119,9 @@ class PlatsbankenServiceTest {
 
     @Test
     void importAd_throwsConflict_andSkipsHttpCall_whenAlreadyImported() {
-        when(repository.existsByExternalId("111")).thenReturn(true);
+        when(repository.existsByOwnerIdAndExternalId(OWNER, "111")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.importAd("111"))
+        assertThatThrownBy(() -> service.importAd(OWNER, "111"))
                 .isInstanceOf(AdAlreadyImportedException.class);
 
         verify(client, never()).findAd(anyString());
@@ -127,10 +130,10 @@ class PlatsbankenServiceTest {
 
     @Test
     void importAd_throwsNotFound_whenAdDoesNotExist() {
-        when(repository.existsByExternalId("999")).thenReturn(false);
+        when(repository.existsByOwnerIdAndExternalId(OWNER, "999")).thenReturn(false);
         when(client.findAd("999")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.importAd("999"))
+        assertThatThrownBy(() -> service.importAd(OWNER, "999"))
                 .isInstanceOf(PlatsbankenAdNotFoundException.class);
 
         verify(repository, never()).save(any());

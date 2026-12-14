@@ -30,6 +30,8 @@ import static org.mockito.Mockito.*;
 class SavedSearchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-15T06:00:00Z");
+    private static final Long OWNER = 1L;
+    private static final int MAX_PER_USER = 10;
 
     @Mock
     private SavedSearchRepository savedSearchRepository;
@@ -46,11 +48,11 @@ class SavedSearchServiceTest {
     void setUp() {
         // En fast klocka gör att vi kan kontrollera exakt vilken tid som sparas
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        service = new SavedSearchService(savedSearchRepository, hitRepository, platsbankenClient, fixedClock);
+        service = new SavedSearchService(savedSearchRepository, hitRepository, platsbankenClient, fixedClock, MAX_PER_USER);
     }
 
     private SavedSearch savedSearch(Long id, String query) {
-        SavedSearch search = new SavedSearch("Java i Stockholm", query);
+        SavedSearch search = new SavedSearch(OWNER, "Java i Stockholm", query);
         ReflectionTestUtils.setField(search, "id", id);
         return search;
     }
@@ -129,9 +131,9 @@ class SavedSearchServiceTest {
 
     @Test
     void runById_throwsNotFound_forUnknownId() {
-        when(savedSearchRepository.findById(99L)).thenReturn(Optional.empty());
+        when(savedSearchRepository.findByIdAndOwnerId(99L, OWNER)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.run(99L))
+        assertThatThrownBy(() -> service.run(OWNER, 99L))
                 .isInstanceOf(SavedSearchNotFoundException.class);
         verifyNoInteractions(platsbankenClient);
     }
@@ -140,11 +142,11 @@ class SavedSearchServiceTest {
 
     @Test
     void findAll_includesUnseenCountPerSearch_andZeroWhenNone() {
-        when(hitRepository.countUnseenPerSavedSearch()).thenReturn(List.of(new UnseenCount(1L, 5L)));
-        when(savedSearchRepository.findAllByOrderByCreatedAtDesc())
+        when(hitRepository.countUnseenPerSavedSearch(OWNER)).thenReturn(List.of(new UnseenCount(1L, 5L)));
+        when(savedSearchRepository.findByOwnerIdOrderByCreatedAtDesc(OWNER))
                 .thenReturn(List.of(savedSearch(1L, "java"), savedSearch(2L, "python")));
 
-        List<SavedSearchResponse> result = service.findAll();
+        List<SavedSearchResponse> result = service.findAll(OWNER);
 
         assertThat(result).extracting(SavedSearchResponse::unseenHits).containsExactly(5L, 0L);
     }
@@ -152,28 +154,39 @@ class SavedSearchServiceTest {
     // ---------- create / hits ----------
 
     @Test
-    void create_trimsWhitespace() {
+    void create_trimsWhitespace_andSetsOwner() {
+        when(savedSearchRepository.countByOwnerId(OWNER)).thenReturn(0L);
         when(savedSearchRepository.save(any(SavedSearch.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        SavedSearch created = service.create(new CreateSavedSearchRequest("  Java  ", "  java stockholm "));
+        SavedSearch created = service.create(OWNER, new CreateSavedSearchRequest("  Java  ", "  java stockholm "));
 
+        assertThat(created.getOwnerId()).isEqualTo(OWNER);
         assertThat(created.getName()).isEqualTo("Java");
         assertThat(created.getQuery()).isEqualTo("java stockholm");
     }
 
     @Test
-    void findHits_throwsNotFound_forUnknownSearch() {
-        when(savedSearchRepository.existsById(99L)).thenReturn(false);
+    void create_throwsWhenUserHasReachedTheLimit() {
+        when(savedSearchRepository.countByOwnerId(OWNER)).thenReturn((long) MAX_PER_USER);
 
-        assertThatThrownBy(() -> service.findHits(99L, false))
+        assertThatThrownBy(() -> service.create(OWNER, new CreateSavedSearchRequest("En till", "java")))
+                .isInstanceOf(SavedSearchLimitReachedException.class);
+        verify(savedSearchRepository, never()).save(any());
+    }
+
+    @Test
+    void findHits_throwsNotFound_forUnknownOrSomeoneElsesSearch() {
+        when(savedSearchRepository.existsByIdAndOwnerId(99L, OWNER)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.findHits(OWNER, 99L, false))
                 .isInstanceOf(SavedSearchNotFoundException.class);
     }
 
     @Test
     void markAllSeen_delegatesToRepository() {
-        when(savedSearchRepository.existsById(1L)).thenReturn(true);
+        when(savedSearchRepository.existsByIdAndOwnerId(1L, OWNER)).thenReturn(true);
         when(hitRepository.markAllSeen(1L)).thenReturn(3);
 
-        assertThat(service.markAllSeen(1L)).isEqualTo(3);
+        assertThat(service.markAllSeen(OWNER, 1L)).isEqualTo(3);
     }
 }

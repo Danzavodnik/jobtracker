@@ -9,11 +9,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import se.danzavodnik.jobtracker.TestAuth;
 import se.danzavodnik.jobtracker.TestcontainersConfiguration;
 import se.danzavodnik.jobtracker.jobapplication.ApplicationSource;
 import se.danzavodnik.jobtracker.jobapplication.JobApplication;
 import se.danzavodnik.jobtracker.jobapplication.JobApplicationRepository;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
+import se.danzavodnik.jobtracker.user.AppUserRepository;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,6 +28,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static se.danzavodnik.jobtracker.TestAuth.asUser;
 
 /**
  * Hela importflödet mot en riktig PostgreSQL.
@@ -42,12 +45,20 @@ class PlatsbankenImportIntegrationTest {
     @Autowired
     private JobApplicationRepository repository;
 
+    @Autowired
+    private AppUserRepository userRepository;
+
     @MockitoBean
     private PlatsbankenClient client;
 
+    private Long anna;
+    private Long bertil;
+
     @BeforeEach
-    void cleanDatabase() {
-        repository.deleteAll();
+    void setUp() {
+        userRepository.deleteAll();
+        anna = TestAuth.createUser(userRepository, "anna@example.com").getId();
+        bertil = TestAuth.createUser(userRepository, "bertil@example.com").getId();
     }
 
     private PlatsbankenAd ad(String id) {
@@ -63,15 +74,16 @@ class PlatsbankenImportIntegrationTest {
     }
 
     @Test
-    void import_savesApplicationWithPlatsbankenSourceInDatabase() throws Exception {
+    void import_savesApplicationWithPlatsbankenSourceAndOwner() throws Exception {
         when(client.findAd("111")).thenReturn(Optional.of(ad("111")));
 
-        mockMvc.perform(post("/api/platsbanken/ads/111/import"))
+        mockMvc.perform(post("/api/platsbanken/ads/111/import").with(asUser(anna)))
                 .andExpect(status().isCreated());
 
         List<JobApplication> saved = repository.findAll();
         assertThat(saved).hasSize(1);
         JobApplication application = saved.get(0);
+        assertThat(application.getOwnerId()).isEqualTo(anna);
         assertThat(application.getSource()).isEqualTo(ApplicationSource.PLATSBANKEN);
         assertThat(application.getExternalId()).isEqualTo("111");
         assertThat(application.getLocation()).isEqualTo("Malmö");
@@ -82,9 +94,9 @@ class PlatsbankenImportIntegrationTest {
     void importingSameAdTwice_returns409_andKeepsOneRow() throws Exception {
         when(client.findAd("111")).thenReturn(Optional.of(ad("111")));
 
-        mockMvc.perform(post("/api/platsbanken/ads/111/import"))
+        mockMvc.perform(post("/api/platsbanken/ads/111/import").with(asUser(anna)))
                 .andExpect(status().isCreated());
-        mockMvc.perform(post("/api/platsbanken/ads/111/import"))
+        mockMvc.perform(post("/api/platsbanken/ads/111/import").with(asUser(anna)))
                 .andExpect(status().isConflict());
 
         assertThat(repository.findAll()).hasSize(1);
@@ -92,26 +104,40 @@ class PlatsbankenImportIntegrationTest {
     }
 
     @Test
-    void importedAd_showsUpInApplicationList() throws Exception {
+    void twoUsers_canImportTheSameAd() throws Exception {
         when(client.findAd("111")).thenReturn(Optional.of(ad("111")));
 
-        mockMvc.perform(post("/api/platsbanken/ads/111/import"))
+        mockMvc.perform(post("/api/platsbanken/ads/111/import").with(asUser(anna)))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/platsbanken/ads/111/import").with(asUser(bertil)))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(get("/api/applications"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].source").value("PLATSBANKEN"))
-                .andExpect(jsonPath("$[0].status").value("INTERESTED"));
+        assertThat(repository.findAll())
+                .extracting(JobApplication::getOwnerId)
+                .containsExactlyInAnyOrder(anna, bertil);
     }
 
     @Test
-    void uniqueIndex_preventsDuplicateExternalIds_evenWithoutTheServiceCheck() {
-        JobApplication first = new JobApplication("Jobb A", "Acme AB", ApplicationSource.PLATSBANKEN);
+    void importedAd_showsUpOnlyInOwnersList() throws Exception {
+        when(client.findAd("111")).thenReturn(Optional.of(ad("111")));
+
+        mockMvc.perform(post("/api/platsbanken/ads/111/import").with(asUser(anna)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/applications").with(asUser(anna)))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].source").value("PLATSBANKEN"));
+        mockMvc.perform(get("/api/applications").with(asUser(bertil)))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void uniqueIndex_preventsDuplicateExternalIdsForSameOwner_evenWithoutTheServiceCheck() {
+        JobApplication first = new JobApplication(anna, "Jobb A", "Acme AB", ApplicationSource.PLATSBANKEN);
         first.setExternalId("555");
         repository.save(first);
 
-        JobApplication duplicate = new JobApplication("Jobb B", "Acme AB", ApplicationSource.PLATSBANKEN);
+        JobApplication duplicate = new JobApplication(anna, "Jobb B", "Acme AB", ApplicationSource.PLATSBANKEN);
         duplicate.setExternalId("555");
 
         assertThatThrownBy(() -> repository.save(duplicate))
@@ -120,8 +146,8 @@ class PlatsbankenImportIntegrationTest {
 
     @Test
     void manualApplications_canAllHaveNullExternalId() {
-        repository.save(new JobApplication("Jobb A", "Acme AB", ApplicationSource.MANUAL));
-        repository.save(new JobApplication("Jobb B", "Beta AB", ApplicationSource.MANUAL));
+        repository.save(new JobApplication(anna, "Jobb A", "Acme AB", ApplicationSource.MANUAL));
+        repository.save(new JobApplication(anna, "Jobb B", "Beta AB", ApplicationSource.MANUAL));
 
         assertThat(repository.findAll()).hasSize(2);
     }

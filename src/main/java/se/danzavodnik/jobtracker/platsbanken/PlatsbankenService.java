@@ -31,13 +31,13 @@ public class PlatsbankenService {
         this.repository = repository;
     }
 
-    public PlatsbankenSearchResult search(String query, int limit, int offset) {
+    public PlatsbankenSearchResult search(Long ownerId, String query, int limit, int offset) {
         PlatsbankenSearchResponse response = client.search(query, limit, offset);
         List<PlatsbankenAd> hits = response.hitsOrEmpty();
 
-        // En enda databasfråga för alla annonser i stället för en per annons
+        // En enda databasfråga för alla annonser i stället för en per annons (bara den här användarens)
         List<String> adIds = hits.stream().map(PlatsbankenAd::id).toList();
-        Set<String> importedIds = repository.findByExternalIdIn(adIds).stream()
+        Set<String> importedIds = repository.findByOwnerIdAndExternalIdIn(ownerId, adIds).stream()
                 .map(JobApplication::getExternalId)
                 .collect(Collectors.toSet());
 
@@ -48,8 +48,8 @@ public class PlatsbankenService {
         return new PlatsbankenSearchResult(response.totalCount(), ads);
     }
 
-    public JobApplication importAd(String adId) {
-        if (repository.existsByExternalId(adId)) {
+    public JobApplication importAd(Long ownerId, String adId) {
+        if (repository.existsByOwnerIdAndExternalId(ownerId, adId)) {
             throw new AdAlreadyImportedException(adId);
         }
 
@@ -58,7 +58,7 @@ public class PlatsbankenService {
 
         String company = ad.employerName() != null ? ad.employerName() : UNKNOWN_EMPLOYER;
         JobApplication application = new JobApplication(
-                truncate(ad.headline()), truncate(company), ApplicationSource.PLATSBANKEN);
+                ownerId, truncate(ad.headline()), truncate(company), ApplicationSource.PLATSBANKEN);
         application.setExternalId(ad.id());
         application.setLocation(truncate(ad.location()));
         application.setUrl(ad.webpageUrl());

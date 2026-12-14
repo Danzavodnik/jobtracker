@@ -2,8 +2,11 @@ package se.danzavodnik.jobtracker.jobapplication;
 
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import se.danzavodnik.jobtracker.auth.CurrentUser;
 import se.danzavodnik.jobtracker.jobapplication.dto.*;
 
 import java.net.URI;
@@ -20,20 +23,22 @@ public class JobApplicationController {
     }
 
     @GetMapping
-    public List<JobApplicationResponse> getAll(@RequestParam(required = false) ApplicationStatus status) {
-        return service.findAll(status).stream()
+    public List<JobApplicationResponse> getAll(@AuthenticationPrincipal Jwt jwt,
+                                               @RequestParam(required = false) ApplicationStatus status) {
+        return service.findAll(CurrentUser.id(jwt), status).stream()
                 .map(JobApplicationResponse::from)
                 .toList();
     }
 
     @GetMapping("/{id}")
-    public JobApplicationResponse getById(@PathVariable Long id) {
-        return JobApplicationResponse.from(service.findById(id));
+    public JobApplicationResponse getById(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return JobApplicationResponse.from(service.findById(CurrentUser.id(jwt), id));
     }
 
     @PostMapping
-    public ResponseEntity<JobApplicationResponse> create(@Valid @RequestBody CreateJobApplicationRequest request) {
-        JobApplication created = service.create(request);
+    public ResponseEntity<JobApplicationResponse> create(@AuthenticationPrincipal Jwt jwt,
+                                                         @Valid @RequestBody CreateJobApplicationRequest request) {
+        JobApplication created = service.create(CurrentUser.id(jwt), request);
 
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
@@ -44,20 +49,22 @@ public class JobApplicationController {
     }
 
     @PutMapping("/{id}")
-    public JobApplicationResponse update(@PathVariable Long id,
+    public JobApplicationResponse update(@AuthenticationPrincipal Jwt jwt,
+                                         @PathVariable Long id,
                                          @Valid @RequestBody UpdateJobApplicationRequest request) {
-        return JobApplicationResponse.from(service.update(id, request));
+        return JobApplicationResponse.from(service.update(CurrentUser.id(jwt), id, request));
     }
 
     @PatchMapping("/{id}/status")
-    public JobApplicationResponse updateStatus(@PathVariable Long id,
+    public JobApplicationResponse updateStatus(@AuthenticationPrincipal Jwt jwt,
+                                               @PathVariable Long id,
                                                @Valid @RequestBody UpdateStatusRequest request) {
-        return JobApplicationResponse.from(service.updateStatus(id, request.status()));
+        return JobApplicationResponse.from(service.updateStatus(CurrentUser.id(jwt), id, request.status()));
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.delete(CurrentUser.id(jwt), id);
         return ResponseEntity.noContent().build();
     }
 }

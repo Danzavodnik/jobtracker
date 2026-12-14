@@ -18,22 +18,26 @@ public class JobApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public List<JobApplication> findAll(ApplicationStatus status) {
+    public List<JobApplication> findAll(Long ownerId, ApplicationStatus status) {
         if (status == null) {
-            return repository.findAllByOrderByCreatedAtDesc();
+            return repository.findByOwnerIdOrderByCreatedAtDesc(ownerId);
         }
-        return repository.findByStatusOrderByCreatedAtDesc(status);
+        return repository.findByOwnerIdAndStatusOrderByCreatedAtDesc(ownerId, status);
     }
 
+    /**
+     * Hittar bara ansökningar som tillhör ownerId. En ansökan som finns men tillhör någon annan
+     * behandlas exakt som om den inte fanns.
+     */
     @Transactional(readOnly = true)
-    public JobApplication findById(Long id) {
-        return repository.findById(id)
+    public JobApplication findById(Long ownerId, Long id) {
+        return repository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new JobApplicationNotFoundException(id));
     }
 
-    public JobApplication create(CreateJobApplicationRequest request) {
+    public JobApplication create(Long ownerId, CreateJobApplicationRequest request) {
         JobApplication application = new JobApplication(
-                request.title(), request.company(), ApplicationSource.MANUAL);
+                ownerId, request.title(), request.company(), ApplicationSource.MANUAL);
         application.setLocation(request.location());
         application.setUrl(request.url());
         application.setDeadline(request.deadline());
@@ -41,8 +45,8 @@ public class JobApplicationService {
         return repository.save(application);
     }
 
-    public JobApplication update(Long id, UpdateJobApplicationRequest request) {
-        JobApplication application = findById(id);
+    public JobApplication update(Long ownerId, Long id, UpdateJobApplicationRequest request) {
+        JobApplication application = findById(ownerId, id);
         application.setTitle(request.title());
         application.setCompany(request.company());
         application.setLocation(request.location());
@@ -52,14 +56,14 @@ public class JobApplicationService {
         return application;   // inget save() behövs – dirty checking sparar ändringarna
     }
 
-    public JobApplication updateStatus(Long id, ApplicationStatus status) {
-        JobApplication application = findById(id);
+    public JobApplication updateStatus(Long ownerId, Long id, ApplicationStatus status) {
+        JobApplication application = findById(ownerId, id);
         application.setStatus(status);
         return application;
     }
 
-    public void delete(Long id) {
-        JobApplication application = findById(id);
+    public void delete(Long ownerId, Long id) {
+        JobApplication application = findById(ownerId, id);
         repository.delete(application);
     }
 }

@@ -1,5 +1,6 @@
 package se.danzavodnik.jobtracker.savedsearch;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenClient;
@@ -29,50 +30,58 @@ public class SavedSearchService {
     private final SavedSearchHitRepository hitRepository;
     private final PlatsbankenClient platsbankenClient;
     private final Clock clock;
+    private final int maxSavedSearchesPerUser;
 
     public SavedSearchService(SavedSearchRepository savedSearchRepository,
                               SavedSearchHitRepository hitRepository,
                               PlatsbankenClient platsbankenClient,
-                              Clock clock) {
+                              Clock clock,
+                              @Value("${jobtracker.saved-search.max-per-user:10}") int maxSavedSearchesPerUser) {
         this.savedSearchRepository = savedSearchRepository;
         this.hitRepository = hitRepository;
         this.platsbankenClient = platsbankenClient;
         this.clock = clock;
+        this.maxSavedSearchesPerUser = maxSavedSearchesPerUser;
     }
 
     // ---------- CRUD ----------
 
     @Transactional(readOnly = true)
-    public List<SavedSearchResponse> findAll() {
-        Map<Long, Long> unseenCounts = hitRepository.countUnseenPerSavedSearch().stream()
+    public List<SavedSearchResponse> findAll(Long ownerId) {
+        Map<Long, Long> unseenCounts = hitRepository.countUnseenPerSavedSearch(ownerId).stream()
                 .collect(Collectors.toMap(UnseenCount::savedSearchId, UnseenCount::count));
 
-        return savedSearchRepository.findAllByOrderByCreatedAtDesc().stream()
+        return savedSearchRepository.findByOwnerIdOrderByCreatedAtDesc(ownerId).stream()
                 .map(search -> SavedSearchResponse.from(search, unseenCounts.getOrDefault(search.getId(), 0L)))
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public SavedSearch findById(Long id) {
-        return savedSearchRepository.findById(id)
+    public SavedSearch findById(Long ownerId, Long id) {
+        return savedSearchRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new SavedSearchNotFoundException(id));
     }
 
-    public SavedSearch create(CreateSavedSearchRequest request) {
-        return savedSearchRepository.save(new SavedSearch(request.name().trim(), request.query().trim()));
+    public SavedSearch create(Long ownerId, CreateSavedSearchRequest request) {
+        // Taket skyddar både vår app och Platsbanken mot att en användare skapar tusentals sökningar
+        if (savedSearchRepository.countByOwnerId(ownerId) >= maxSavedSearchesPerUser) {
+            throw new SavedSearchLimitReachedException(maxSavedSearchesPerUser);
+        }
+        return savedSearchRepository.save(
+                new SavedSearch(ownerId, request.name().trim(), request.query().trim()));
     }
 
     @Transactional
-    public void delete(Long id) {
-        SavedSearch savedSearch = findById(id);
+    public void delete(Long ownerId, Long id) {
+        SavedSearch savedSearch = findById(ownerId, id);
         savedSearchRepository.delete(savedSearch);   // träffarna tas bort av ON DELETE CASCADE i databasen
     }
 
     // ---------- träffar ----------
 
     @Transactional(readOnly = true)
-    public List<SavedSearchHitResponse> findHits(Long savedSearchId, boolean onlyUnseen) {
-        ensureExists(savedSearchId);
+    public List<SavedSearchHitResponse> findHits(Long ownerId, Long savedSearchId, boolean onlyUnseen) {
+        ensureOwned(ownerId, savedSearchId);
         List<SavedSearchHit> hits = onlyUnseen
                 ? hitRepository.findBySavedSearchIdAndSeenFalseOrderByFoundAtDesc(savedSearchId)
                 : hitRepository.findBySavedSearchIdOrderByFoundAtDesc(savedSearchId);
@@ -80,20 +89,21 @@ public class SavedSearchService {
     }
 
     @Transactional
-    public int markAllSeen(Long savedSearchId) {
-        ensureExists(savedSearchId);
+    public int markAllSeen(Long ownerId, Long savedSearchId) {
+        ensureOwned(ownerId, savedSearchId);
         return hitRepository.markAllSeen(savedSearchId);
     }
 
     // ---------- körning ----------
 
-    public RunResult run(Long savedSearchId) {
-        return run(findById(savedSearchId));
+    public RunResult run(Long ownerId, Long savedSearchId) {
+        return run(findById(ownerId, savedSearchId));
     }
 
     /**
      * Kör sökningen mot Platsbanken och sparar annonser som sökningen inte har sett tidigare.
      * Ingen @Transactional här: HTTP-anropet görs först, sedan sparas allt i korta transaktioner.
+     * Används även av schemaläggaren, som kör alla användares sökningar.
      */
     public RunResult run(SavedSearch savedSearch) {
         PlatsbankenSearchResponse response =
@@ -117,8 +127,8 @@ public class SavedSearchService {
         return new RunResult(savedSearch.getId(), newHits.size());
     }
 
-    private void ensureExists(Long savedSearchId) {
-        if (!savedSearchRepository.existsById(savedSearchId)) {
+    private void ensureOwned(Long ownerId, Long savedSearchId) {
+        if (!savedSearchRepository.existsByIdAndOwnerId(savedSearchId, ownerId)) {
             throw new SavedSearchNotFoundException(savedSearchId);
         }
     }

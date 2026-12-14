@@ -2,8 +2,11 @@ package se.danzavodnik.jobtracker.savedsearch;
 
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import se.danzavodnik.jobtracker.auth.CurrentUser;
 import se.danzavodnik.jobtracker.savedsearch.dto.*;
 
 import java.net.URI;
@@ -20,13 +23,14 @@ public class SavedSearchController {
     }
 
     @GetMapping
-    public List<SavedSearchResponse> getAll() {
-        return service.findAll();
+    public List<SavedSearchResponse> getAll(@AuthenticationPrincipal Jwt jwt) {
+        return service.findAll(CurrentUser.id(jwt));
     }
 
     @PostMapping
-    public ResponseEntity<SavedSearchResponse> create(@Valid @RequestBody CreateSavedSearchRequest request) {
-        SavedSearch created = service.create(request);
+    public ResponseEntity<SavedSearchResponse> create(@AuthenticationPrincipal Jwt jwt,
+                                                      @Valid @RequestBody CreateSavedSearchRequest request) {
+        SavedSearch created = service.create(CurrentUser.id(jwt), request);
 
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}")
@@ -37,26 +41,27 @@ public class SavedSearchController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id) {
-        service.delete(id);
+    public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.delete(CurrentUser.id(jwt), id);
         return ResponseEntity.noContent().build();
     }
 
     /** Kör sökningen direkt, utan att vänta på schemat. */
     @PostMapping("/{id}/run")
-    public RunResult run(@PathVariable Long id) {
-        return service.run(id);
+    public RunResult run(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return service.run(CurrentUser.id(jwt), id);
     }
 
     @GetMapping("/{id}/hits")
-    public List<SavedSearchHitResponse> getHits(@PathVariable Long id,
+    public List<SavedSearchHitResponse> getHits(@AuthenticationPrincipal Jwt jwt,
+                                                @PathVariable Long id,
                                                 @RequestParam(defaultValue = "false") boolean onlyUnseen) {
-        return service.findHits(id, onlyUnseen);
+        return service.findHits(CurrentUser.id(jwt), id, onlyUnseen);
     }
 
     @PostMapping("/{id}/hits/mark-seen")
-    public ResponseEntity<Void> markAllSeen(@PathVariable Long id) {
-        service.markAllSeen(id);
+    public ResponseEntity<Void> markAllSeen(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        service.markAllSeen(CurrentUser.id(jwt), id);
         return ResponseEntity.noContent().build();
     }
 }

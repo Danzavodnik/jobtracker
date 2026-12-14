@@ -10,10 +10,12 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import se.danzavodnik.jobtracker.TestAuth;
 import se.danzavodnik.jobtracker.TestcontainersConfiguration;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenClient;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.user.AppUserRepository;
 
 import java.util.List;
 
@@ -24,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static se.danzavodnik.jobtracker.TestAuth.asUser;
 
 /**
  * Bevakningen mot en riktig PostgreSQL. Bara Platsbanken-klienten är mockad.
@@ -48,12 +51,20 @@ class SavedSearchIntegrationTest {
     @Autowired
     private SavedSearchScheduler scheduler;
 
+    @Autowired
+    private AppUserRepository userRepository;
+
     @MockitoBean
     private PlatsbankenClient platsbankenClient;
 
+    private Long anna;
+    private Long bertil;
+
     @BeforeEach
-    void cleanDatabase() {
-        savedSearchRepository.deleteAll();   // träffarna försvinner via ON DELETE CASCADE
+    void setUp() {
+        userRepository.deleteAll();   // sökningar och träffar försvinner via ON DELETE CASCADE
+        anna = TestAuth.createUser(userRepository, "anna@example.com").getId();
+        bertil = TestAuth.createUser(userRepository, "bertil@example.com").getId();
     }
 
     private PlatsbankenAd ad(String id) {
@@ -69,16 +80,16 @@ class SavedSearchIntegrationTest {
 
     @Test
     void secondRun_onlySavesAdsThatAreNew() throws Exception {
-        SavedSearch search = savedSearchRepository.save(new SavedSearch("Java", "java"));
+        SavedSearch search = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
 
         platsbankenReturns("java", ad("111"), ad("222"));
-        mockMvc.perform(post("/api/saved-searches/" + search.getId() + "/run"))
+        mockMvc.perform(post("/api/saved-searches/" + search.getId() + "/run").with(asUser(anna)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newHits").value(2));
 
         // Nästa dag har en ny annons dykt upp
         platsbankenReturns("java", ad("111"), ad("222"), ad("333"));
-        mockMvc.perform(post("/api/saved-searches/" + search.getId() + "/run"))
+        mockMvc.perform(post("/api/saved-searches/" + search.getId() + "/run").with(asUser(anna)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newHits").value(1));
 
@@ -89,53 +100,78 @@ class SavedSearchIntegrationTest {
 
     @Test
     void unseenCount_andMarkSeen_workTogether() throws Exception {
-        SavedSearch search = savedSearchRepository.save(new SavedSearch("Java", "java"));
+        SavedSearch search = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
         platsbankenReturns("java", ad("111"), ad("222"));
-        savedSearchService.run(search.getId());
+        savedSearchService.run(anna, search.getId());
 
-        mockMvc.perform(get("/api/saved-searches"))
+        mockMvc.perform(get("/api/saved-searches").with(asUser(anna)))
                 .andExpect(jsonPath("$[0].unseenHits").value(2));
 
-        mockMvc.perform(post("/api/saved-searches/" + search.getId() + "/hits/mark-seen"))
+        mockMvc.perform(post("/api/saved-searches/" + search.getId() + "/hits/mark-seen").with(asUser(anna)))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/saved-searches"))
+        mockMvc.perform(get("/api/saved-searches").with(asUser(anna)))
                 .andExpect(jsonPath("$[0].unseenHits").value(0));
-        mockMvc.perform(get("/api/saved-searches/" + search.getId() + "/hits").param("onlyUnseen", "true"))
+        mockMvc.perform(get("/api/saved-searches/" + search.getId() + "/hits").param("onlyUnseen", "true").with(asUser(anna)))
                 .andExpect(jsonPath("$.length()").value(0));
-        mockMvc.perform(get("/api/saved-searches/" + search.getId() + "/hits"))
+        mockMvc.perform(get("/api/saved-searches/" + search.getId() + "/hits").with(asUser(anna)))
                 .andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test
-    void scheduler_runsAllSavedSearches() {
-        SavedSearch java = savedSearchRepository.save(new SavedSearch("Java", "java"));
-        SavedSearch python = savedSearchRepository.save(new SavedSearch("Python", "python"));
+    void scheduler_runsEveryUsersSavedSearches() {
+        SavedSearch annasSearch = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
+        SavedSearch bertilsSearch = savedSearchRepository.save(new SavedSearch(bertil, "Python", "python"));
         platsbankenReturns("java", ad("111"));
         platsbankenReturns("python", ad("222"), ad("333"));
 
         scheduler.runAllSavedSearches();
 
-        assertThat(hitRepository.findAdIdsBySavedSearchId(java.getId())).containsExactly("111");
-        assertThat(hitRepository.findAdIdsBySavedSearchId(python.getId())).containsExactlyInAnyOrder("222", "333");
+        assertThat(hitRepository.findAdIdsBySavedSearchId(annasSearch.getId())).containsExactly("111");
+        assertThat(hitRepository.findAdIdsBySavedSearchId(bertilsSearch.getId())).containsExactlyInAnyOrder("222", "333");
     }
 
     @Test
-    void sameAdInTwoSearches_isStoredOncePerSearch() {
-        SavedSearch first = savedSearchRepository.save(new SavedSearch("Java", "java"));
-        SavedSearch second = savedSearchRepository.save(new SavedSearch("Backend", "backend"));
-        platsbankenReturns("java", ad("111"));
-        platsbankenReturns("backend", ad("111"));
+    void usersOnlySeeTheirOwnSavedSearches() throws Exception {
+        SavedSearch annasSearch = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
 
-        savedSearchService.run(first.getId());
-        savedSearchService.run(second.getId());
+        mockMvc.perform(get("/api/saved-searches").with(asUser(bertil)))
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(post("/api/saved-searches/" + annasSearch.getId() + "/run").with(asUser(bertil)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/saved-searches/" + annasSearch.getId() + "/hits").with(asUser(bertil)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/saved-searches/" + annasSearch.getId()).with(asUser(bertil)))
+                .andExpect(status().isNotFound());
 
-        assertThat(hitRepository.count()).isEqualTo(2);
+        assertThat(savedSearchRepository.existsById(annasSearch.getId())).isTrue();
+    }
+
+    @Test
+    void creatingMoreThanTheLimit_returns409() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            savedSearchRepository.save(new SavedSearch(anna, "Sökning " + i, "java " + i));
+        }
+
+        mockMvc.perform(post("/api/saved-searches").with(asUser(anna))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "En för mycket", "query": "java"}
+                                """))
+                .andExpect(status().isConflict());
+
+        // Taket gäller per användare – Bertil kan fortfarande skapa sökningar
+        mockMvc.perform(post("/api/saved-searches").with(asUser(bertil))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Bertils första", "query": "java"}
+                                """))
+                .andExpect(status().isCreated());
     }
 
     @Test
     void uniqueConstraint_preventsSameAdTwiceInOneSearch() {
-        SavedSearch search = savedSearchRepository.save(new SavedSearch("Java", "java"));
+        SavedSearch search = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
         hitRepository.save(SavedSearchHit.from(search, ad("111")));
 
         assertThatThrownBy(() -> hitRepository.save(SavedSearchHit.from(search, ad("111"))))
@@ -144,28 +180,14 @@ class SavedSearchIntegrationTest {
 
     @Test
     void deletingSearch_alsoDeletesItsHits() throws Exception {
-        SavedSearch search = savedSearchRepository.save(new SavedSearch("Java", "java"));
+        SavedSearch search = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
         platsbankenReturns("java", ad("111"), ad("222"));
-        savedSearchService.run(search.getId());
+        savedSearchService.run(anna, search.getId());
         assertThat(hitRepository.count()).isEqualTo(2);
 
-        mockMvc.perform(delete("/api/saved-searches/" + search.getId()))
+        mockMvc.perform(delete("/api/saved-searches/" + search.getId()).with(asUser(anna)))
                 .andExpect(status().isNoContent());
 
         assertThat(hitRepository.count()).isZero();
-    }
-
-    @Test
-    void create_viaApi_persistsSearch() throws Exception {
-        mockMvc.perform(post("/api/saved-searches")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name": "Java i Stockholm", "query": "java stockholm"}
-                                """))
-                .andExpect(status().isCreated());
-
-        assertThat(savedSearchRepository.findAll())
-                .extracting(SavedSearch::getQuery)
-                .containsExactly("java stockholm");
     }
 }

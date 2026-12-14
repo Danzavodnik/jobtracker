@@ -12,6 +12,9 @@ public class SavedSearch {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, updatable = false)
+    private Long ownerId;
+
     @Column(nullable = false, length = 100)
     private String name;
 
@@ -27,7 +30,8 @@ public class SavedSearch {
         // krävs av JPA
     }
 
-    public SavedSearch(String name, String query) {
+    public SavedSearch(Long ownerId, String name, String query) {
+        this.ownerId = ownerId;
         this.name = name;
         this.query = query;
     }
@@ -42,6 +46,7 @@ public class SavedSearch {
     }
 
     public Long getId() { return id; }
+    public Long getOwnerId() { return ownerId; }
     public String getName() { return name; }
     public String getQuery() { return query; }
     public Instant getLastRunAt() { return lastRunAt; }
