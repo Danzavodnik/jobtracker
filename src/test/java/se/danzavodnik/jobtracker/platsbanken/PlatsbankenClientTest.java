@@ -14,7 +14,9 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.queryParam;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 
@@ -119,5 +121,71 @@ class PlatsbankenClientTest {
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.findAd("123")).isEmpty();
+    }
+
+    // ---------- instegsjobb ----------
+
+    private static final String ENTRY_LEVEL_JSON = """
+            {
+              "total": {"value": 1},
+              "hits": [
+                {
+                  "id": "777",
+                  "headline": "Butiksbiträde",
+                  "experience_required": false,
+                  "driving_license_required": false,
+                  "working_hours_type": {"concept_id": "x", "label": "Heltid"},
+                  "scope_of_work": {"min": 80, "max": 100},
+                  "employment_type": {"label": "Vanlig anställning"},
+                  "occupation": {"label": "Butikssäljare, fackhandel"},
+                  "occupation_group": {"label": "Butikspersonal"},
+                  "description": {"text": "Vi söker ett glatt butiksbiträde."},
+                  "must_have": {"skills": [{"label": "Kassahantering"}]},
+                  "nice_to_have": {"skills": [], "work_experiences": [{"label": "Butikssäljare"}]},
+                  "workplace_address": {"municipality": "Umeå"}
+                }
+              ]
+            }
+            """;
+
+    @Test
+    void searchEntryLevel_sendsFilterParameters_andParsesExtraFields() {
+        server.expect(requestTo(startsWith(BASE_URL + "/search")))
+                .andExpect(queryParam("q", "junior"))
+                .andExpect(queryParam("experience", "false"))
+                .andExpect(queryParam("driving-license-required", "false"))
+                .andExpect(queryParam("sort", "pubdate-desc"))
+                .andExpect(queryParam("limit", "100"))
+                .andExpect(queryParam("offset", "200"))
+                .andRespond(withSuccess(ENTRY_LEVEL_JSON, MediaType.APPLICATION_JSON));
+
+        PlatsbankenSearchResponse response = client.searchEntryLevel("junior", false, 100, 200);
+
+        PlatsbankenAd ad = response.hitsOrEmpty().get(0);
+        assertThat(ad.experienceRequired()).isFalse();
+        assertThat(ad.drivingLicenseRequired()).isFalse();
+        assertThat(ad.workingHoursLabel()).isEqualTo("Heltid");
+        assertThat(ad.scopeMin()).isEqualTo(80);
+        assertThat(ad.scopeMax()).isEqualTo(100);
+        assertThat(ad.employmentTypeLabel()).isEqualTo("Vanlig anställning");
+        assertThat(ad.occupationLabel()).isEqualTo("Butikssäljare, fackhandel");
+        assertThat(ad.descriptionText()).contains("butiksbiträde");
+        assertThat(ad.requiredSkillLabels()).containsExactly("Kassahantering");
+        assertThat(ad.location()).isEqualTo("Umeå");
+        server.verify();
+    }
+
+    @Test
+    void searchEntryLevel_withTraineeProfile_addsTraineeFlag_andOmitsEmptyQuery() {
+        server.expect(requestTo(BASE_URL + "/search?experience=false&driving-license-required=false"
+                        + "&trainee=true&sort=pubdate-desc&limit=100&offset=0"))
+                .andRespond(withSuccess("""
+                        {"total": {"value": 0}, "hits": []}
+                        """, MediaType.APPLICATION_JSON));
+
+        PlatsbankenSearchResponse response = client.searchEntryLevel(null, true, 100, 0);
+
+        assertThat(response.hitsOrEmpty()).isEmpty();
+        server.verify();
     }
 }

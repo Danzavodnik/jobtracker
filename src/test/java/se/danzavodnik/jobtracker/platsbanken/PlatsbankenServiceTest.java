@@ -4,14 +4,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import se.danzavodnik.jobtracker.jobapplication.ApplicationSource;
 import se.danzavodnik.jobtracker.jobapplication.ApplicationStatus;
 import se.danzavodnik.jobtracker.jobapplication.JobApplication;
 import se.danzavodnik.jobtracker.jobapplication.JobApplicationRepository;
+import se.danzavodnik.jobtracker.matching.SkillMatcher;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenAdResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenSearchResult;
+import se.danzavodnik.jobtracker.skill.SkillService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,6 +38,12 @@ class PlatsbankenServiceTest {
 
     @Mock
     private JobApplicationRepository repository;
+
+    @Mock
+    private SkillService skillService;   // returnerar en tom lista om inget annat anges
+
+    @Spy
+    private SkillMatcher skillMatcher = new SkillMatcher();   // den riktiga matchningen, inte en mock
 
     @InjectMocks
     private PlatsbankenService service;
@@ -62,13 +72,14 @@ class PlatsbankenServiceTest {
         alreadyImported.setExternalId("111");
         when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("111", "222"))).thenReturn(List.of(alreadyImported));
 
-        PlatsbankenSearchResult result = service.search(OWNER, "java", 20, 0);
+        PlatsbankenSearchResult result = service.search(OWNER, "java", 20, 0, false);
 
         assertThat(result.total()).isEqualTo(2);
         assertThat(result.ads()).hasSize(2);
         assertThat(result.ads().get(0).alreadyImported()).isTrue();
         assertThat(result.ads().get(1).alreadyImported()).isFalse();
         assertThat(result.ads().get(0).deadline()).isEqualTo(LocalDate.of(2026, 12, 31));
+        assertThat(result.ads().get(0).matchScore()).isNull();   // inga färdigheter angivna
     }
 
     @Test
@@ -76,7 +87,7 @@ class PlatsbankenServiceTest {
         when(client.search("ingenting", 20, 0)).thenReturn(new PlatsbankenSearchResponse(null, null));
         when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of())).thenReturn(List.of());
 
-        PlatsbankenSearchResult result = service.search(OWNER, "ingenting", 20, 0);
+        PlatsbankenSearchResult result = service.search(OWNER, "ingenting", 20, 0, false);
 
         assertThat(result.total()).isZero();
         assertThat(result.ads()).isEmpty();
@@ -137,5 +148,30 @@ class PlatsbankenServiceTest {
                 .isInstanceOf(PlatsbankenAdNotFoundException.class);
 
         verify(repository, never()).save(any());
+    }
+
+    // ---------- matchning ----------
+
+    private PlatsbankenAd adWithText(String id, String headline, String description) {
+        return new PlatsbankenAd(id, headline, new PlatsbankenAd.Employer("Acme AB"),
+                new PlatsbankenAd.WorkplaceAddress("Stockholm", null, null), null, null, null, false,
+                new PlatsbankenAd.Description(description), null, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void search_addsMatchScore_andCanSortByIt() {
+        when(skillService.getSkills(OWNER)).thenReturn(List.of("Java", "SQL"));
+        when(client.search("utvecklare", 20, 0)).thenReturn(new PlatsbankenSearchResponse(
+                new PlatsbankenSearchResponse.Total(2),
+                List.of(adWithText("1", "Frontendutvecklare", "React och CSS"),
+                        adWithText("2", "Backendutvecklare", "Vi jobbar med Java och SQL"))));
+        when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("1", "2"))).thenReturn(List.of());
+
+        PlatsbankenSearchResult result = service.search(OWNER, "utvecklare", 20, 0, true);
+
+        assertThat(result.ads()).extracting(PlatsbankenAdResponse::id).containsExactly("2", "1");
+        assertThat(result.ads().get(0).matchScore()).isEqualTo(100);
+        assertThat(result.ads().get(0).matchedSkills()).containsExactly("Java", "SQL");
+        assertThat(result.ads().get(1).matchScore()).isZero();
     }
 }

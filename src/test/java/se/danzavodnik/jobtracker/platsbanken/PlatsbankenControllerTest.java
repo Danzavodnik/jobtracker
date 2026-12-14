@@ -18,6 +18,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.endsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -52,9 +53,9 @@ class PlatsbankenControllerTest {
 
     @Test
     void search_returns200WithAds() throws Exception {
-        when(service.search(USER, "java", 20, 0)).thenReturn(new PlatsbankenSearchResult(1, List.of(
+        when(service.search(USER, "java", 20, 0, false)).thenReturn(new PlatsbankenSearchResult(1, List.of(
                 new PlatsbankenAdResponse("111", "Javautvecklare", "Acme AB", "Stockholm",
-                        LocalDate.of(2026, 12, 31), "https://arbetsformedlingen.se/platsbanken/annonser/111", false))));
+                        LocalDate.of(2026, 12, 31), "https://arbetsformedlingen.se/platsbanken/annonser/111", false, null, null))));
 
         mockMvc.perform(get("/api/platsbanken/search").with(asUser(USER)).param("q", "java"))
                 .andExpect(status().isOk())
@@ -70,7 +71,7 @@ class PlatsbankenControllerTest {
         mockMvc.perform(get("/api/platsbanken/search").with(asUser(USER)))
                 .andExpect(status().isBadRequest());
 
-        verify(service, never()).search(any(), anyString(), anyInt(), anyInt());
+        verify(service, never()).search(any(), anyString(), anyInt(), anyInt(), anyBoolean());
     }
 
     @Test
@@ -78,7 +79,7 @@ class PlatsbankenControllerTest {
         mockMvc.perform(get("/api/platsbanken/search").with(asUser(USER)).param("q", "   "))
                 .andExpect(status().isBadRequest());
 
-        verify(service, never()).search(any(), anyString(), anyInt(), anyInt());
+        verify(service, never()).search(any(), anyString(), anyInt(), anyInt(), anyBoolean());
     }
 
     @Test
@@ -89,7 +90,7 @@ class PlatsbankenControllerTest {
 
     @Test
     void search_returns502_whenPlatsbankenIsDown() throws Exception {
-        when(service.search(USER, "java", 20, 0))
+        when(service.search(USER, "java", 20, 0, false))
                 .thenThrow(new PlatsbankenUnavailableException("down", new RuntimeException()));
 
         mockMvc.perform(get("/api/platsbanken/search").with(asUser(USER)).param("q", "java"))

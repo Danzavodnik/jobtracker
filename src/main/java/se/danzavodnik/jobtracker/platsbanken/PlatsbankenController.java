@@ -30,8 +30,9 @@ public class PlatsbankenController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam @NotBlank String q,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit,
-            @RequestParam(defaultValue = "0") @Min(0) int offset) {
-        return service.search(CurrentUser.id(jwt), q, limit, offset);
+            @RequestParam(defaultValue = "0") @Min(0) int offset,
+            @RequestParam(defaultValue = "false") boolean sortByMatch) {
+        return service.search(CurrentUser.id(jwt), q, limit, offset, sortByMatch);
     }
 
     @PostMapping("/ads/{adId}/import")

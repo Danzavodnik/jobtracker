@@ -9,6 +9,7 @@ import se.danzavodnik.jobtracker.jobapplication.dto.JobApplicationResponse;
 import se.danzavodnik.jobtracker.savedsearch.SavedSearchHitRepository;
 import se.danzavodnik.jobtracker.savedsearch.SavedSearchRepository;
 import se.danzavodnik.jobtracker.savedsearch.dto.SavedSearchHitResponse;
+import se.danzavodnik.jobtracker.skill.SkillService;
 import se.danzavodnik.jobtracker.user.AppUser;
 import se.danzavodnik.jobtracker.user.AppUserRepository;
 
@@ -23,6 +24,7 @@ public class AccountService {
     private final JobApplicationRepository applicationRepository;
     private final SavedSearchRepository savedSearchRepository;
     private final SavedSearchHitRepository hitRepository;
+    private final SkillService skillService;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
@@ -30,12 +32,14 @@ public class AccountService {
                           JobApplicationRepository applicationRepository,
                           SavedSearchRepository savedSearchRepository,
                           SavedSearchHitRepository hitRepository,
+                          SkillService skillService,
                           PasswordEncoder passwordEncoder,
                           Clock clock) {
         this.userRepository = userRepository;
         this.applicationRepository = applicationRepository;
         this.savedSearchRepository = savedSearchRepository;
         this.hitRepository = hitRepository;
+        this.skillService = skillService;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
     }
@@ -70,13 +74,14 @@ public class AccountService {
         return new AccountExport(
                 Instant.now(clock),
                 new AccountExport.Account(user.getEmail(), user.getCreatedAt()),
+                skillService.getSkills(userId),
                 applications,
                 savedSearches);
     }
 
     /**
      * Raderar kontot. Databasens ON DELETE CASCADE tar bort ansökningar, sparade sökningar,
-     * deras träffar och alla refresh tokens i samma operation.
+     * deras träffar, färdigheter och alla refresh tokens i samma operation.
      */
     public void deleteAccount(Long userId, String password) {
         AppUser user = findUser(userId);

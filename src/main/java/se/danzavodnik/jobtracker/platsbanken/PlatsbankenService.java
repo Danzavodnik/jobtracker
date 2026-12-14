@@ -4,11 +4,15 @@ import org.springframework.stereotype.Service;
 import se.danzavodnik.jobtracker.jobapplication.ApplicationSource;
 import se.danzavodnik.jobtracker.jobapplication.JobApplication;
 import se.danzavodnik.jobtracker.jobapplication.JobApplicationRepository;
+import se.danzavodnik.jobtracker.matching.MatchResult;
+import se.danzavodnik.jobtracker.matching.SkillMatcher;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenAdResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenSearchResult;
+import se.danzavodnik.jobtracker.skill.SkillService;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,13 +29,20 @@ public class PlatsbankenService {
 
     private final PlatsbankenClient client;
     private final JobApplicationRepository repository;
+    private final SkillService skillService;
+    private final SkillMatcher skillMatcher;
 
-    public PlatsbankenService(PlatsbankenClient client, JobApplicationRepository repository) {
+    public PlatsbankenService(PlatsbankenClient client,
+                              JobApplicationRepository repository,
+                              SkillService skillService,
+                              SkillMatcher skillMatcher) {
         this.client = client;
         this.repository = repository;
+        this.skillService = skillService;
+        this.skillMatcher = skillMatcher;
     }
 
-    public PlatsbankenSearchResult search(Long ownerId, String query, int limit, int offset) {
+    public PlatsbankenSearchResult search(Long ownerId, String query, int limit, int offset, boolean sortByMatch) {
         PlatsbankenSearchResponse response = client.search(query, limit, offset);
         List<PlatsbankenAd> hits = response.hitsOrEmpty();
 
@@ -41,9 +52,20 @@ public class PlatsbankenService {
                 .map(JobApplication::getExternalId)
                 .collect(Collectors.toSet());
 
+        // Matchning mot användarens färdigheter (om hen har angett några)
+        List<String> skills = skillService.getSkills(ownerId);
         List<PlatsbankenAdResponse> ads = hits.stream()
-                .map(ad -> PlatsbankenAdResponse.from(ad, importedIds.contains(ad.id())))
+                .map(ad -> {
+                    MatchResult match = skills.isEmpty() ? null : skillMatcher.match(skills, ad);
+                    return PlatsbankenAdResponse.from(ad, importedIds.contains(ad.id()), match);
+                })
                 .toList();
+
+        if (sortByMatch && !skills.isEmpty()) {
+            ads = ads.stream()
+                    .sorted(Comparator.comparing(PlatsbankenAdResponse::matchScore).reversed())
+                    .toList();
+        }
 
         return new PlatsbankenSearchResult(response.totalCount(), ads);
     }

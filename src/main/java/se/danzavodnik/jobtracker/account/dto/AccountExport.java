@@ -12,6 +12,7 @@ import java.util.List;
 public record AccountExport(
         Instant exportedAt,
         Account account,
+        List<String> skills,
         List<JobApplicationResponse> applications,
         List<SavedSearchExport> savedSearches
 ) {
