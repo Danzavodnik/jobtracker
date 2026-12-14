@@ -10,6 +10,7 @@ import se.danzavodnik.jobtracker.jobapplication.JobApplicationNotFoundException;
 import se.danzavodnik.jobtracker.platsbanken.AdAlreadyImportedException;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenAdNotFoundException;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenUnavailableException;
+import se.danzavodnik.jobtracker.savedsearch.SavedSearchNotFoundException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -17,7 +18,10 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler({JobApplicationNotFoundException.class, PlatsbankenAdNotFoundException.class})
+    @ExceptionHandler({
+            JobApplicationNotFoundException.class,
+            PlatsbankenAdNotFoundException.class,
+            SavedSearchNotFoundException.class})
     public ProblemDetail handleNotFound(RuntimeException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
