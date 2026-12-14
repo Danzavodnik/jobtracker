@@ -4,6 +4,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,6 +48,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**", "/error").permitAll()
+                        // Hälsokontroll för driftmiljön och API-dokumentationen är öppna.
+                        // Själva API-anropen i dokumentationen kräver fortfarande en token.
+                        .requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated())
                 // Läs "Authorization: Bearer <token>" och validera JWT:n
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));
@@ -69,9 +73,13 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecretKey jwtSigningKey(JwtProperties properties) {
+    SecretKey jwtSigningKey(JwtProperties properties,
+                            @Value("${jobtracker.jwt.require-secret:false}") boolean requireSecret) {
         String secret = properties.secret();
         if (secret == null || secret.isBlank()) {
+            if (requireSecret) {
+                throw new IllegalStateException("JWT_SECRET must be set when jobtracker.jwt.require-secret=true");
+            }
             log.warn("JWT_SECRET is not set - using a random key. Tokens will stop working after restart. "
                     + "Never run like this in production.");
             byte[] randomKey = new byte[MIN_KEY_BYTES];

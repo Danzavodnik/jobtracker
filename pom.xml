@@ -11,8 +11,8 @@
 	<groupId>se.danzavodnik</groupId>
 	<artifactId>jobtracker</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
-	<description/>
+	<name>jobtracker</name>
+	<description>Job application tracker with Platsbanken integration</description>
 	<url/>
 	<licenses>
 		<license/>
@@ -49,6 +49,15 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.2.1</version>
 		</dependency>
 		<!-- Krävs av Spring Securitys Argon2PasswordEncoder -->
 		<dependency>
