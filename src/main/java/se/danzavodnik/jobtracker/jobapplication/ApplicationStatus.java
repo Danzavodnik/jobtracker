@@ -5,5 +5,13 @@ public enum ApplicationStatus {
     APPLIED,
     INTERVIEW,
     OFFER,
-    REJECTED
+    REJECTED;
+
+    /**
+     * true för alla steg efter "intresserad" – då har ansökan skickats.
+     * Även ett avslag betyder att man har sökt jobbet.
+     */
+    public boolean meansApplied() {
+        return this != INTERESTED;
+    }
 }

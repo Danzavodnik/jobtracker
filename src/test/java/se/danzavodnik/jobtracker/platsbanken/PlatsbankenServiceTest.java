@@ -15,6 +15,8 @@ import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenAdResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenSearchResult;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
+import se.danzavodnik.jobtracker.platsbanken.search.SortOrder;
 import se.danzavodnik.jobtracker.skill.SkillService;
 
 import java.time.LocalDate;
@@ -32,6 +34,7 @@ import static org.mockito.Mockito.*;
 class PlatsbankenServiceTest {
 
     private static final Long OWNER = 1L;
+    private static final JobSearchCriteria MATCH_SORTED = JobSearchCriteria.ofQuery("utvecklare").withSort(SortOrder.MATCH);
 
     @Mock
     private PlatsbankenClient client;
@@ -64,7 +67,7 @@ class PlatsbankenServiceTest {
 
     @Test
     void search_marksAdsThatAreAlreadyImported() {
-        when(client.search("java", 20, 0)).thenReturn(new PlatsbankenSearchResponse(
+        when(client.search(JobSearchCriteria.ofQuery("java"), 20, 0)).thenReturn(new PlatsbankenSearchResponse(
                 new PlatsbankenSearchResponse.Total(2),
                 List.of(ad("111", "Javautvecklare"), ad("222", "Backendutvecklare"))));
 
@@ -72,7 +75,7 @@ class PlatsbankenServiceTest {
         alreadyImported.setExternalId("111");
         when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("111", "222"))).thenReturn(List.of(alreadyImported));
 
-        PlatsbankenSearchResult result = service.search(OWNER, "java", 20, 0, false);
+        PlatsbankenSearchResult result = service.search(OWNER, JobSearchCriteria.ofQuery("java"), 20, 0);
 
         assertThat(result.total()).isEqualTo(2);
         assertThat(result.ads()).hasSize(2);
@@ -84,10 +87,10 @@ class PlatsbankenServiceTest {
 
     @Test
     void search_handlesEmptyResponse() {
-        when(client.search("ingenting", 20, 0)).thenReturn(new PlatsbankenSearchResponse(null, null));
+        when(client.search(JobSearchCriteria.ofQuery("ingenting"), 20, 0)).thenReturn(new PlatsbankenSearchResponse(null, null));
         when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of())).thenReturn(List.of());
 
-        PlatsbankenSearchResult result = service.search(OWNER, "ingenting", 20, 0, false);
+        PlatsbankenSearchResult result = service.search(OWNER, JobSearchCriteria.ofQuery("ingenting"), 20, 0);
 
         assertThat(result.total()).isZero();
         assertThat(result.ads()).isEmpty();
@@ -161,17 +164,54 @@ class PlatsbankenServiceTest {
     @Test
     void search_addsMatchScore_andCanSortByIt() {
         when(skillService.getSkills(OWNER)).thenReturn(List.of("Java", "SQL"));
-        when(client.search("utvecklare", 20, 0)).thenReturn(new PlatsbankenSearchResponse(
+        when(client.search(MATCH_SORTED, 20, 0)).thenReturn(new PlatsbankenSearchResponse(
                 new PlatsbankenSearchResponse.Total(2),
                 List.of(adWithText("1", "Frontendutvecklare", "React och CSS"),
                         adWithText("2", "Backendutvecklare", "Vi jobbar med Java och SQL"))));
         when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("1", "2"))).thenReturn(List.of());
 
-        PlatsbankenSearchResult result = service.search(OWNER, "utvecklare", 20, 0, true);
+        PlatsbankenSearchResult result = service.search(OWNER, MATCH_SORTED, 20, 0);
 
         assertThat(result.ads()).extracting(PlatsbankenAdResponse::id).containsExactly("2", "1");
         assertThat(result.ads().get(0).matchScore()).isEqualTo(100);
         assertThat(result.ads().get(0).matchedSkills()).containsExactly("Java", "SQL");
         assertThat(result.ads().get(1).matchScore()).isZero();
+    }
+
+    @Test
+    void search_keepsPlatsbankensOrder_whenNotSortingByMatch() {
+        JobSearchCriteria newest = JobSearchCriteria.ofQuery("utvecklare").withSort(SortOrder.NEWEST);
+        when(skillService.getSkills(OWNER)).thenReturn(List.of("Java", "SQL"));
+        when(client.search(newest, 20, 0)).thenReturn(new PlatsbankenSearchResponse(
+                new PlatsbankenSearchResponse.Total(2),
+                List.of(adWithText("1", "Frontendutvecklare", "React och CSS"),
+                        adWithText("2", "Backendutvecklare", "Vi jobbar med Java och SQL"))));
+        when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("1", "2"))).thenReturn(List.of());
+
+        PlatsbankenSearchResult result = service.search(OWNER, newest, 20, 0);
+
+        assertThat(result.ads()).extracting(PlatsbankenAdResponse::id).containsExactly("1", "2");
+    }
+
+    @Test
+    void search_includesPublicationDateAndRequirements() {
+        PlatsbankenAd ad = new PlatsbankenAd("7", "Lagerarbetare", new PlatsbankenAd.Employer("Exempellagret AB"),
+                new PlatsbankenAd.WorkplaceAddress("Uppsala", null, "Uppsala län"),
+                null, null, LocalDateTime.of(2026, 12, 14, 9, 30), false,
+                null, null, null, false, false, new PlatsbankenAd.Concept("Heltid"), null,
+                new PlatsbankenAd.Concept("Vanlig anställning"), null, null);
+        JobSearchCriteria criteria = JobSearchCriteria.ofQuery("lager");
+        when(client.search(criteria, 20, 0)).thenReturn(new PlatsbankenSearchResponse(
+                new PlatsbankenSearchResponse.Total(1), List.of(ad)));
+        when(repository.findByOwnerIdAndExternalIdIn(OWNER, List.of("7"))).thenReturn(List.of());
+
+        PlatsbankenAdResponse response = service.search(OWNER, criteria, 20, 0).ads().get(0);
+
+        assertThat(response.published()).isEqualTo(LocalDateTime.of(2026, 12, 14, 9, 30));
+        assertThat(response.region()).isEqualTo("Uppsala län");
+        assertThat(response.scope()).isEqualTo("Heltid");
+        assertThat(response.employmentType()).isEqualTo("Vanlig anställning");
+        assertThat(response.drivingLicenseRequired()).isFalse();
+        assertThat(response.experienceRequired()).isFalse();
     }
 }

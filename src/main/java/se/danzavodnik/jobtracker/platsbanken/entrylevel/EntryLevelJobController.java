@@ -13,8 +13,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * "Bredare sökning": jobb utanför de egna färdigheterna. Det här är endpointen som knappen
- * i ett framtida gränssnitt kommer att anropa.
+ * "Bredare sökning": jobb utanför de egna färdigheterna, valfritt begränsat till vissa kommuner eller län.
  */
 @RestController
 @RequestMapping("/api/platsbanken/entry-level")
@@ -29,8 +28,13 @@ public class EntryLevelJobController {
     @GetMapping
     public EntryLevelSearchResult search(@AuthenticationPrincipal Jwt jwt,
                                          @RequestParam(defaultValue = "ALL") JobProfile profile,
+                                         @RequestParam(required = false) List<String> municipality,
+                                         @RequestParam(required = false) List<String> region,
                                          @RequestParam(defaultValue = "20") @Min(1) @Max(50) int limit) {
-        return service.search(CurrentUser.id(jwt), profile, limit);
+        return service.search(CurrentUser.id(jwt), profile,
+                municipality != null ? municipality : List.of(),
+                region != null ? region : List.of(),
+                limit);
     }
 
     @GetMapping("/profiles")

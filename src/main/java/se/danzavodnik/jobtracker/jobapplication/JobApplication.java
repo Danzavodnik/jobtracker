@@ -38,6 +38,9 @@ public class JobApplication {
 
     private LocalDate deadline;
 
+    // Datumet då ansökan skickades. Sätts automatiskt när statusen blir "Sökt", men kan ändras i efterhand.
+    private LocalDate appliedAt;
+
     @Column(columnDefinition = "text")
     private String notes;
 
@@ -83,6 +86,7 @@ public class JobApplication {
     public ApplicationSource getSource() { return source; }
     public String getExternalId() { return externalId; }
     public LocalDate getDeadline() { return deadline; }
+    public LocalDate getAppliedAt() { return appliedAt; }
     public String getNotes() { return notes; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
@@ -94,6 +98,22 @@ public class JobApplication {
     public void setLocation(String location) { this.location = location; }
     public void setUrl(String url) { this.url = url; }
     public void setStatus(ApplicationStatus status) { this.status = status; }
+    public void setAppliedAt(LocalDate appliedAt) { this.appliedAt = appliedAt; }
+
+    /**
+     * Byter status och håller sökdatumet i takt med den:
+     * - första gången ansökan räknas som skickad sätts datumet till today
+     * - ett datum som redan finns skrivs inte över (en intervju flyttar inte sökdatumet)
+     * - backar man till "intresserad" tas datumet bort, eftersom jobbet då inte är sökt
+     */
+    public void changeStatus(ApplicationStatus newStatus, LocalDate today) {
+        this.status = newStatus;
+        if (!newStatus.meansApplied()) {
+            this.appliedAt = null;
+        } else if (this.appliedAt == null) {
+            this.appliedAt = today;
+        }
+    }
     public void setExternalId(String externalId) { this.externalId = externalId; }
     public void setDeadline(LocalDate deadline) { this.deadline = deadline; }
     public void setNotes(String notes) { this.notes = notes; }

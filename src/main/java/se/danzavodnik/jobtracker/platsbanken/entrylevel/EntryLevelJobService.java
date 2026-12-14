@@ -10,6 +10,8 @@ import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
 import se.danzavodnik.jobtracker.platsbanken.entrylevel.dto.EntryLevelAdResponse;
 import se.danzavodnik.jobtracker.platsbanken.entrylevel.dto.EntryLevelSearchResult;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
+import se.danzavodnik.jobtracker.platsbanken.search.SortOrder;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -47,6 +49,20 @@ public class EntryLevelJobService {
     }
 
     public EntryLevelSearchResult search(Long ownerId, JobProfile profile, int limit) {
+        return search(ownerId, profile, List.of(), List.of(), limit);
+    }
+
+    /**
+     * @param municipalities kommun-id:n att begränsa till (tom lista = hela Sverige)
+     * @param regions        läns-id:n att begränsa till (tom lista = hela Sverige)
+     */
+    public EntryLevelSearchResult search(Long ownerId, JobProfile profile,
+                                         List<String> municipalities, List<String> regions, int limit) {
+        // Platsbanken filtrerar själv bort annonser som kräver körkort eller erfarenhet.
+        // Nyast först, som ett flöde.
+        JobSearchCriteria criteria = new JobSearchCriteria(profile.query(), municipalities, regions,
+                true, true, null, null, false, profile.traineeOnly(), null, SortOrder.NEWEST);
+
         List<PlatsbankenAd> accepted = new ArrayList<>();
         Map<String, List<AdWarning>> warningsByAdId = new HashMap<>();
         Map<ExclusionReason, Integer> excluded = new EnumMap<>(ExclusionReason.class);
@@ -55,8 +71,7 @@ public class EntryLevelJobService {
 
         pages:
         for (int page = 0; page < MAX_PAGES; page++) {
-            PlatsbankenSearchResponse response =
-                    client.searchEntryLevel(profile.query(), profile.traineeOnly(), PAGE_SIZE, page * PAGE_SIZE);
+            PlatsbankenSearchResponse response = client.search(criteria, PAGE_SIZE, page * PAGE_SIZE);
             List<PlatsbankenAd> hits = response.hitsOrEmpty();
 
             for (PlatsbankenAd ad : hits) {

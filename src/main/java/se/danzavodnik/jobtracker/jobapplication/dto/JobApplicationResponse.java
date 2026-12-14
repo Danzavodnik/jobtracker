@@ -16,6 +16,7 @@ public record JobApplicationResponse(
         ApplicationStatus status,
         ApplicationSource source,
         LocalDate deadline,
+        LocalDate appliedAt,
         String notes,
         Instant createdAt,
         Instant updatedAt
@@ -30,6 +31,7 @@ public record JobApplicationResponse(
                 application.getStatus(),
                 application.getSource(),
                 application.getDeadline(),
+                application.getAppliedAt(),
                 application.getNotes(),
                 application.getCreatedAt(),
                 application.getUpdatedAt()

@@ -10,15 +10,23 @@ against the user's own skills.
 ## Features
 
 - **Application pipeline** – track each application through `INTERESTED → APPLIED → INTERVIEW → OFFER / REJECTED`, with deadlines and notes
-- **Platsbanken search and import** – search live job ads and import them into your list with one call
-- **Saved searches** – run automatically every morning; only ads that are new since the last run are stored
+- **Platsbanken search with filters** – the same filters as Platsbanken: municipality and county, no driving
+  licence or experience required, working hours, employment type, remote work, trainee jobs and publication date.
+  Sort by newest, relevance, application deadline or best skill match. Ads can be imported with one click
+- **Application log and activity report** – the date an application was sent is recorded automatically when it is
+  marked as applied (and can be corrected). A monthly overview lists every application with date, job, employer,
+  location and whether it was advertised or spontaneous – the information needed for the monthly activity report
+  to Arbetsförmedlingen – and can be downloaded as CSV for Excel or printed
+- **Saved searches** – with the same filters as the search; run automatically every morning and only ads that
+  are new since the last run are stored
 - **Skill matching** – ads are scored 0–100 against your skills and can be sorted by best match
 - **Entry-level search** – a broader feed of jobs outside your own field (trainee, junior, retail, warehouse,
   construction, restaurant, cleaning) filtered on: no experience or driving licence required, full time or
   at least 80 %, never telemarketing
 - **Accounts** – registration, login with JWT and refresh token rotation, export of all personal data,
   account deletion
-- **Web interface** – a lightweight single-page frontend in plain HTML, CSS and JavaScript, served by the application
+- **Web interface** – a single-page frontend with a retro desktop theme, in plain HTML, CSS and JavaScript,
+  served by the application
 
 ## Tech stack
 
@@ -46,7 +54,10 @@ se.danzavodnik.jobtracker
 ├── account         /api/me – profile, data export, account deletion
 ├── jobapplication  the application pipeline (CRUD)
 ├── platsbanken     HTTP client and models for the JobTech API, search and import
+│   ├── search      search criteria (filters and sort order) shared by search, saved searches and entry-level
 │   └── entrylevel  entry-level profiles and filtering rules
+├── taxonomy        counties, municipalities and other filter options from the JobTech Taxonomy API (cached)
+├── report          monthly activity report and CSV export
 ├── savedsearch     saved searches, stored hits and the daily scheduled run
 ├── skill           user skills
 ├── matching        scoring ads against skills
@@ -82,14 +93,18 @@ Full interactive documentation is available at **`/swagger-ui.html`** when the a
 | `GET` / `PUT` | `/api/me/skills` | Read or replace your skills |
 | `GET` / `POST` | `/api/applications` | List (optionally `?status=`) or create applications |
 | `GET` / `PUT` / `DELETE` | `/api/applications/{id}` | Read, update or delete an application |
-| `PATCH` | `/api/applications/{id}/status` | Move an application in the pipeline |
-| `GET` | `/api/platsbanken/search?q=` | Search Platsbanken, with match score (`&sortByMatch=true`) |
+| `PATCH` | `/api/applications/{id}/status` | Move an application in the pipeline (records the application date) |
+| `PATCH` | `/api/applications/{id}/applied-date` | Correct the date an application was sent |
+| `GET` | `/api/search-options` | Counties with municipalities, working hours and employment types for the filters |
+| `GET` | `/api/platsbanken/search` | Search Platsbanken. All parameters are optional: `q`, `municipality`, `region`, `noDrivingLicense`, `noExperience`, `worktimeExtent`, `employmentType`, `remoteOnly`, `traineeOnly`, `publishedWithinDays`, `sort` (`NEWEST`, `RELEVANCE`, `DEADLINE`, `MATCH`), `limit`, `offset` |
 | `POST` | `/api/platsbanken/ads/{adId}/import` | Import an ad as a new application |
-| `GET` | `/api/platsbanken/entry-level?profile=` | Entry-level feed, see `/entry-level/profiles` |
+| `GET` | `/api/platsbanken/entry-level?profile=` | Entry-level feed, optionally limited with `municipality` / `region`; see `/entry-level/profiles` |
 | `GET` / `POST` | `/api/saved-searches` | List or create saved searches |
 | `POST` | `/api/saved-searches/{id}/run` | Run a saved search now |
 | `GET` | `/api/saved-searches/{id}/hits` | Ads found by a saved search (`?onlyUnseen=true`) |
 | `POST` | `/api/saved-searches/{id}/hits/mark-seen` | Mark all hits as seen |
+| `GET` | `/api/reports/activity?month=2026-12` | Applications sent during a month, for the activity report |
+| `GET` | `/api/reports/activity/csv?month=2026-12` | The same report as a CSV file |
 | `GET` | `/actuator/health` | Health check |
 
 All endpoints except authentication, health and documentation require `Authorization: Bearer <access token>`.
@@ -164,6 +179,8 @@ fictional data. The demo account is reset at startup and every night.
 - Users can **export** all their data and **delete** their account; deletion cascades to all their data in the database.
 - A nightly **retention job** removes saved search hits older than 90 days and expired refresh tokens.
 - Only data needed for the features is stored from job ads (no contact persons).
+- CSV exports neutralise cells starting with `=`, `+`, `-` or `@`, so an ad title cannot become a formula
+  in Excel (CSV injection).
 - The web interface renders all data with `textContent` (never `innerHTML`) and only allows `http`/`https`
   links, so content from job ads cannot inject scripts. Tokens are kept in `sessionStorage` and cleared
   when the tab is closed.
@@ -185,6 +202,8 @@ The external Platsbanken API is never called from tests.
 
 Job ads come from the [JobSearch API](https://jobsearch.api.jobtechdev.se) by JobTech Development
 (Arbetsförmedlingen). The ads are published under CC0. Each ad links back to the original ad on Platsbanken.
+Counties, municipalities and other filter values come from the
+[JobTech Taxonomy API](https://taxonomy.api.jobtechdev.se) and are cached for 24 hours.
 
 ## Limitations and possible improvements
 
@@ -193,4 +212,7 @@ Job ads come from the [JobSearch API](https://jobsearch.api.jobtechdev.se) by Jo
 - The entry-level filter combines Platsbanken's flags with text rules, which cannot catch every case.
   Ads where the text contradicts the flags are shown with a warning rather than hidden.
 - Registration reveals whether an email is already registered. Email verification would remove this.
-- The web interface is intentionally minimal and has no automated browser tests.
+- The activity report cannot be submitted from the app – that requires logging in with e-identification at
+  Arbetsförmedlingen. The app provides the information to fill in.
+- Sorting by best match only reorders the ads on the current page, since Platsbanken does not know the user's skills.
+- The web interface has no automated browser tests in the build.

@@ -11,6 +11,8 @@ import se.danzavodnik.jobtracker.platsbanken.PlatsbankenClient;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenUnavailableException;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
+import se.danzavodnik.jobtracker.platsbanken.search.SortOrder;
 import se.danzavodnik.jobtracker.savedsearch.dto.CreateSavedSearchRequest;
 import se.danzavodnik.jobtracker.savedsearch.dto.RunResult;
 import se.danzavodnik.jobtracker.savedsearch.dto.SavedSearchResponse;
@@ -72,7 +74,9 @@ class SavedSearchServiceTest {
     @SuppressWarnings("unchecked")
     void run_savesOnlyAdsThatHaveNotBeenSeenBefore() {
         SavedSearch search = savedSearch(1L, "java stockholm");
-        when(platsbankenClient.search("java stockholm", SavedSearchService.MAX_RESULTS_PER_RUN, 0))
+        when(platsbankenClient.search(
+                JobSearchCriteria.ofQuery("java stockholm").withSort(SortOrder.NEWEST),
+                SavedSearchService.MAX_RESULTS_PER_RUN, 0))
                 .thenReturn(response(ad("111"), ad("222"), ad("333")));
         when(hitRepository.findAdIdsBySavedSearchId(1L)).thenReturn(List.of("111"));   // 111 hittades förra gången
 

@@ -15,10 +15,14 @@ import se.danzavodnik.jobtracker.auth.InvalidCredentialsException;
 import se.danzavodnik.jobtracker.auth.InvalidRefreshTokenException;
 import se.danzavodnik.jobtracker.auth.RegistrationDisabledException;
 import se.danzavodnik.jobtracker.auth.TooManyLoginAttemptsException;
+import se.danzavodnik.jobtracker.jobapplication.ApplicationNotAppliedException;
 import se.danzavodnik.jobtracker.jobapplication.JobApplicationNotFoundException;
 import se.danzavodnik.jobtracker.platsbanken.AdAlreadyImportedException;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenAdNotFoundException;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenUnavailableException;
+import se.danzavodnik.jobtracker.platsbanken.search.InvalidSearchCriteriaException;
+import se.danzavodnik.jobtracker.report.InvalidActivityReportException;
+import se.danzavodnik.jobtracker.taxonomy.TaxonomyUnavailableException;
 import se.danzavodnik.jobtracker.savedsearch.SavedSearchLimitReachedException;
 import se.danzavodnik.jobtracker.savedsearch.SavedSearchNotFoundException;
 
@@ -40,6 +44,11 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST, "Validation failed");
         problem.setProperty("errors", errors);
         return problem;
+    }
+
+    @ExceptionHandler({InvalidSearchCriteriaException.class, InvalidActivityReportException.class})
+    public ProblemDetail handleBadRequest(RuntimeException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
     }
 
     // ---------- 401 ----------
@@ -73,6 +82,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({
             AdAlreadyImportedException.class,
+            ApplicationNotAppliedException.class,
             EmailAlreadyRegisteredException.class,
             SavedSearchLimitReachedException.class})
     public ProblemDetail handleConflict(RuntimeException e) {
@@ -97,6 +107,12 @@ public class GlobalExceptionHandler {
     }
 
     // ---------- 502 ----------
+
+    @ExceptionHandler(TaxonomyUnavailableException.class)
+    public ProblemDetail handleTaxonomyUnavailable(TaxonomyUnavailableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
+                "The list of locations could not be loaded right now, please try again later");
+    }
 
     @ExceptionHandler(PlatsbankenUnavailableException.class)
     public ProblemDetail handlePlatsbankenUnavailable(PlatsbankenUnavailableException e) {

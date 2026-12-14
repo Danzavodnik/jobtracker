@@ -38,19 +38,8 @@ public record EntryLevelAdResponse(
         );
     }
 
-    /** "100%", "80–100%", "Heltid" eller null om inget är angivet. */
+    /** Behålls för bakåtkompatibilitet med testerna; logiken finns nu i PlatsbankenAd. */
     static String describeScope(PlatsbankenAd ad) {
-        Integer min = ad.scopeMin();
-        Integer max = ad.scopeMax();
-        if (min != null && max != null) {
-            return min.equals(max) ? max + "%" : min + "–" + max + "%";
-        }
-        if (max != null) {
-            return max + "%";
-        }
-        if (min != null) {
-            return "minst " + min + "%";
-        }
-        return ad.workingHoursLabel();
+        return ad.scopeDescription();
     }
 }

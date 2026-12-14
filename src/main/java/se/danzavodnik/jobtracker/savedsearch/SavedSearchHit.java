@@ -5,6 +5,7 @@ import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "saved_search_hit")
@@ -32,6 +33,9 @@ public class SavedSearchHit {
     private LocalDate deadline;
     private String url;
 
+    // Platsbanken anger publiceringstiden i svensk tid, utan tidszon
+    private LocalDateTime publishedAt;
+
     @Column(nullable = false)
     private boolean seen;
 
@@ -51,6 +55,7 @@ public class SavedSearchHit {
         hit.location = truncate(ad.location());
         hit.deadline = ad.applicationDeadline() != null ? ad.applicationDeadline().toLocalDate() : null;
         hit.url = ad.webpageUrl();
+        hit.publishedAt = ad.publicationDate();
         hit.seen = false;
         return hit;
     }
@@ -75,6 +80,7 @@ public class SavedSearchHit {
     public String getLocation() { return location; }
     public LocalDate getDeadline() { return deadline; }
     public String getUrl() { return url; }
+    public LocalDateTime getPublishedAt() { return publishedAt; }
     public boolean isSeen() { return seen; }
     public Instant getFoundAt() { return foundAt; }
 }

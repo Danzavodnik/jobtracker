@@ -1,14 +1,17 @@
 package se.danzavodnik.jobtracker.jobapplication;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import se.danzavodnik.jobtracker.jobapplication.dto.CreateJobApplicationRequest;
 import se.danzavodnik.jobtracker.jobapplication.dto.UpdateJobApplicationRequest;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,11 +25,19 @@ class JobApplicationServiceTest {
 
     private static final Long OWNER = 1L;
 
+    // 23:30 UTC den 14 december är 00:30 svensk tid den 15 december
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-14T23:30:00Z"), ZoneOffset.UTC);
+    private static final LocalDate TODAY_IN_SWEDEN = LocalDate.of(2026, 12, 15);
+
     @Mock
     private JobApplicationRepository repository;
 
-    @InjectMocks
     private JobApplicationService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new JobApplicationService(repository, CLOCK);
+    }
 
     private JobApplication existingApplication() {
         JobApplication application = new JobApplication(OWNER, "Javautvecklare", "Acme AB", ApplicationSource.MANUAL);
@@ -142,5 +153,94 @@ class JobApplicationServiceTest {
         assertThatThrownBy(() -> service.delete(OWNER, 99L))
                 .isInstanceOf(JobApplicationNotFoundException.class);
         verify(repository, never()).delete(any());
+    }
+
+    // ---------- sökdatum (underlag till aktivitetsrapporten) ----------
+
+    @Test
+    void updateStatus_toApplied_setsTodaysDateInSwedishTime() {
+        JobApplication application = existingApplication();
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(application));
+
+        service.updateStatus(OWNER, 1L, ApplicationStatus.APPLIED);
+
+        assertThat(application.getAppliedAt()).isEqualTo(TODAY_IN_SWEDEN);
+    }
+
+    @Test
+    void updateStatus_toInterview_keepsTheOriginalApplicationDate() {
+        JobApplication application = existingApplication();
+        application.changeStatus(ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 1));
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(application));
+
+        service.updateStatus(OWNER, 1L, ApplicationStatus.INTERVIEW);
+
+        assertThat(application.getAppliedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
+    }
+
+    @Test
+    void updateStatus_backToInterested_removesTheApplicationDate() {
+        JobApplication application = existingApplication();
+        application.changeStatus(ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 1));
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(application));
+
+        service.updateStatus(OWNER, 1L, ApplicationStatus.INTERESTED);
+
+        assertThat(application.getAppliedAt()).isNull();
+    }
+
+    @Test
+    void create_withAppliedStatus_logsAnAlreadySentApplication() {
+        when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
+        var request = new CreateJobApplicationRequest("Butiksbiträde", "Exempelbutiken", "Uppsala", null, null, null,
+                ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 10), true);
+
+        JobApplication result = service.create(OWNER, request);
+
+        assertThat(result.getStatus()).isEqualTo(ApplicationStatus.APPLIED);
+        assertThat(result.getAppliedAt()).isEqualTo(LocalDate.of(2026, 12, 10));
+        assertThat(result.getSource()).isEqualTo(ApplicationSource.SPONTANEOUS);
+    }
+
+    @Test
+    void create_withAppliedStatusButNoDate_usesToday() {
+        when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
+        var request = new CreateJobApplicationRequest("Lagerarbetare", "Exempellagret", null, null, null, null,
+                ApplicationStatus.APPLIED, null, null);
+
+        JobApplication result = service.create(OWNER, request);
+
+        assertThat(result.getAppliedAt()).isEqualTo(TODAY_IN_SWEDEN);
+        assertThat(result.getSource()).isEqualTo(ApplicationSource.MANUAL);
+    }
+
+    @Test
+    void create_ignoresApplicationDate_whenNotApplied() {
+        when(repository.save(any(JobApplication.class))).thenAnswer(inv -> inv.getArgument(0));
+        var request = new CreateJobApplicationRequest("Titel", "Företag", null, null, null, null,
+                null, LocalDate.of(2026, 12, 10), null);
+
+        JobApplication result = service.create(OWNER, request);
+
+        assertThat(result.getAppliedAt()).isNull();
+    }
+
+    @Test
+    void updateAppliedDate_changesDate() {
+        JobApplication application = existingApplication();
+        application.changeStatus(ApplicationStatus.APPLIED, LocalDate.of(2026, 12, 14));
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(application));
+
+        service.updateAppliedDate(OWNER, 1L, LocalDate.of(2026, 12, 11));
+
+        assertThat(application.getAppliedAt()).isEqualTo(LocalDate.of(2026, 12, 11));
+    }
+
+    @Test
+    void updateAppliedDate_isRejected_whenNotApplied() {
+        when(repository.findByIdAndOwnerId(1L, OWNER)).thenReturn(Optional.of(existingApplication()));
+
+        assertThatThrownBy(() -> service.updateAppliedDate(OWNER, 1L, LocalDate.of(2026, 12, 11)))
+                .isInstanceOf(ApplicationNotAppliedException.class);
     }
 }

@@ -10,6 +10,8 @@ import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenAdResponse;
 import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenSearchResult;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
+import se.danzavodnik.jobtracker.platsbanken.search.SortOrder;
 import se.danzavodnik.jobtracker.skill.SkillService;
 
 import java.util.Comparator;
@@ -42,8 +44,8 @@ public class PlatsbankenService {
         this.skillMatcher = skillMatcher;
     }
 
-    public PlatsbankenSearchResult search(Long ownerId, String query, int limit, int offset, boolean sortByMatch) {
-        PlatsbankenSearchResponse response = client.search(query, limit, offset);
+    public PlatsbankenSearchResult search(Long ownerId, JobSearchCriteria criteria, int limit, int offset) {
+        PlatsbankenSearchResponse response = client.search(criteria, limit, offset);
         List<PlatsbankenAd> hits = response.hitsOrEmpty();
 
         // En enda databasfråga för alla annonser i stället för en per annons (bara den här användarens)
@@ -61,7 +63,9 @@ public class PlatsbankenService {
                 })
                 .toList();
 
-        if (sortByMatch && !skills.isEmpty()) {
+        // Sortering på matchning görs här, eftersom Platsbanken inte känner till användarens färdigheter.
+        // Den gäller bara annonserna på den aktuella sidan.
+        if (criteria.sort() == SortOrder.MATCH && !skills.isEmpty()) {
             ads = ads.stream()
                     .sorted(Comparator.comparing(PlatsbankenAdResponse::matchScore).reversed())
                     .toList();

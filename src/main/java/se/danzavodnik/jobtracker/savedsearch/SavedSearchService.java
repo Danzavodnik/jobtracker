@@ -6,6 +6,8 @@ import org.springframework.transaction.annotation.Transactional;
 import se.danzavodnik.jobtracker.platsbanken.PlatsbankenClient;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.platsbanken.search.InvalidSearchCriteriaException;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
 import se.danzavodnik.jobtracker.savedsearch.dto.CreateSavedSearchRequest;
 import se.danzavodnik.jobtracker.savedsearch.dto.RunResult;
 import se.danzavodnik.jobtracker.savedsearch.dto.SavedSearchHitResponse;
@@ -67,8 +69,12 @@ public class SavedSearchService {
         if (savedSearchRepository.countByOwnerId(ownerId) >= maxSavedSearchesPerUser) {
             throw new SavedSearchLimitReachedException(maxSavedSearchesPerUser);
         }
-        return savedSearchRepository.save(
-                new SavedSearch(ownerId, request.name().trim(), request.query().trim()));
+        JobSearchCriteria criteria = request.toCriteria();
+        if (!criteria.hasAnyCondition()) {
+            // Utan villkor skulle bevakningen bara visa "alla nya annonser i hela Sverige"
+            throw new InvalidSearchCriteriaException("A saved search needs a search text or at least one filter");
+        }
+        return savedSearchRepository.save(new SavedSearch(ownerId, request.name().trim(), criteria));
     }
 
     @Transactional
@@ -107,7 +113,7 @@ public class SavedSearchService {
      */
     public RunResult run(SavedSearch savedSearch) {
         PlatsbankenSearchResponse response =
-                platsbankenClient.search(savedSearch.getQuery(), MAX_RESULTS_PER_RUN, 0);
+                platsbankenClient.search(savedSearch.toCriteria(), MAX_RESULTS_PER_RUN, 0);
 
         Set<String> knownAdIds = new HashSet<>(hitRepository.findAdIdsBySavedSearchId(savedSearch.getId()));
 

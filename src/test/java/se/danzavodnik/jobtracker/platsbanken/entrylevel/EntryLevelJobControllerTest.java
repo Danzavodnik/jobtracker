@@ -33,7 +33,7 @@ class EntryLevelJobControllerTest {
 
     @Test
     void search_returnsAdsWarningsAndExclusionStats() throws Exception {
-        when(service.search(USER, JobProfile.RETAIL, 20)).thenReturn(new EntryLevelSearchResult(
+        when(service.search(USER, JobProfile.RETAIL, List.of(), List.of(), 20)).thenReturn(new EntryLevelSearchResult(
                 JobProfile.RETAIL,
                 List.of(new EntryLevelAdResponse("1", "Butiksbiträde", "Acme AB", "Umea", "Butikssäljare",
                         null, null, null, null, "https://example.com", List.of(AdWarning.UNKNOWN_SCOPE), false)),
@@ -50,7 +50,7 @@ class EntryLevelJobControllerTest {
 
     @Test
     void search_withoutProfile_usesAll() throws Exception {
-        when(service.search(USER, JobProfile.ALL, 20))
+        when(service.search(USER, JobProfile.ALL, List.of(), List.of(), 20))
                 .thenReturn(new EntryLevelSearchResult(JobProfile.ALL, List.of(), 0, Map.of()));
 
         mockMvc.perform(get("/api/platsbanken/entry-level").with(asUser(USER)))

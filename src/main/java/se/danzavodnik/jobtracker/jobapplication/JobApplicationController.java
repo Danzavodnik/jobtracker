@@ -62,6 +62,13 @@ public class JobApplicationController {
         return JobApplicationResponse.from(service.updateStatus(CurrentUser.id(jwt), id, request.status()));
     }
 
+    @PatchMapping("/{id}/applied-date")
+    public JobApplicationResponse updateAppliedDate(@AuthenticationPrincipal Jwt jwt,
+                                                    @PathVariable Long id,
+                                                    @Valid @RequestBody UpdateAppliedDateRequest request) {
+        return JobApplicationResponse.from(service.updateAppliedDate(CurrentUser.id(jwt), id, request.appliedAt()));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         service.delete(CurrentUser.id(jwt), id);

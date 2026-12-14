@@ -17,12 +17,13 @@ import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
 import se.danzavodnik.jobtracker.user.AppUserRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -74,7 +75,7 @@ class SavedSearchIntegrationTest {
     }
 
     private void platsbankenReturns(String query, PlatsbankenAd... ads) {
-        when(platsbankenClient.search(eq(query), anyInt(), anyInt()))
+        when(platsbankenClient.search(argThat(c -> c != null && query.equals(c.query())), anyInt(), anyInt()))
                 .thenReturn(new PlatsbankenSearchResponse(new PlatsbankenSearchResponse.Total(ads.length), List.of(ads)));
     }
 
@@ -189,5 +190,58 @@ class SavedSearchIntegrationTest {
                 .andExpect(status().isNoContent());
 
         assertThat(hitRepository.count()).isZero();
+    }
+
+    // ---------- filter ----------
+
+    @Test
+    void create_withFiltersOnly_savesThem_andRunUsesThem() throws Exception {
+        mockMvc.perform(post("/api/saved-searches").with(asUser(anna))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Uppsala utan körkort", "regions": ["zBon_eET_fFU"],
+                                 "municipalities": ["otaF_bQY_4ZD"], "noDrivingLicense": true,
+                                 "worktimeExtents": ["6YE1_gAC_R2G"]}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.query").doesNotExist())
+                .andExpect(jsonPath("$.regions[0]").value("zBon_eET_fFU"))
+                .andExpect(jsonPath("$.noDrivingLicense").value(true))
+                .andExpect(jsonPath("$.noExperience").value(false));
+
+        SavedSearch saved = savedSearchRepository.findByOwnerIdOrderByCreatedAtDesc(anna).get(0);
+        assertThat(saved.getMunicipalities()).containsExactly("otaF_bQY_4ZD");
+        assertThat(saved.getWorktimeExtents()).containsExactly("6YE1_gAC_R2G");
+
+        when(platsbankenClient.search(argThat(c -> c != null && c.regions().equals(List.of("zBon_eET_fFU"))
+                        && c.noDrivingLicense() && c.query() == null), anyInt(), anyInt()))
+                .thenReturn(new PlatsbankenSearchResponse(new PlatsbankenSearchResponse.Total(1), List.of(ad("555"))));
+
+        assertThat(savedSearchService.run(saved).newHits()).isEqualTo(1);
+    }
+
+    @Test
+    void create_withoutTextOrFilters_returns400() throws Exception {
+        mockMvc.perform(post("/api/saved-searches").with(asUser(anna))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Allt"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(savedSearchRepository.countByOwnerId(anna)).isZero();
+    }
+
+    @Test
+    void hits_includeThePublicationDate() {
+        SavedSearch search = savedSearchRepository.save(new SavedSearch(anna, "Java", "java"));
+        PlatsbankenAd published = new PlatsbankenAd("777", "Annons", new PlatsbankenAd.Employer("Acme AB"),
+                null, null, null, LocalDateTime.of(2026, 12, 14, 8, 15), false);
+        platsbankenReturns("java", published);
+
+        savedSearchService.run(search);
+
+        assertThat(savedSearchService.findHits(anna, search.getId(), false).get(0).published())
+                .isEqualTo(LocalDateTime.of(2026, 12, 14, 8, 15));
     }
 }

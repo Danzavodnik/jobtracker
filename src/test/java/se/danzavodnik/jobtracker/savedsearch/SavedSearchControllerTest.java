@@ -48,7 +48,8 @@ class SavedSearchControllerTest {
     @Test
     void getAll_returnsSearchesWithUnseenCount() throws Exception {
         when(service.findAll(USER)).thenReturn(List.of(
-                new SavedSearchResponse(1L, "Java i Stockholm", "java stockholm", null, Instant.now(), 3)));
+                new SavedSearchResponse(1L, "Java i Stockholm", "java stockholm", List.of(), List.of(), List.of(), List.of(),
+                        false, false, false, false, null, Instant.now(), 3)));
 
         mockMvc.perform(get("/api/saved-searches").with(asUser(USER)))
                 .andExpect(status().isOk())
@@ -80,8 +81,7 @@ class SavedSearchControllerTest {
                                 {"name": "", "query": " "}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.name").exists())
-                .andExpect(jsonPath("$.errors.query").exists());
+                .andExpect(jsonPath("$.errors.name").exists());
 
         verify(service, never()).create(any(), any());
     }
@@ -99,7 +99,7 @@ class SavedSearchControllerTest {
     void getHits_passesOnlyUnseenFlag() throws Exception {
         when(service.findHits(USER, 1L, true)).thenReturn(List.of(new SavedSearchHitResponse(
                 10L, "111", "Javautvecklare", "Acme AB", "Stockholm",
-                LocalDate.of(2026, 12, 31), "https://example.com", false, Instant.now())));
+                LocalDate.of(2026, 12, 31), "https://example.com", null, false, Instant.now())));
 
         mockMvc.perform(get("/api/saved-searches/1/hits").with(asUser(USER)).param("onlyUnseen", "true"))
                 .andExpect(status().isOk())

@@ -13,6 +13,7 @@ import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
 import se.danzavodnik.jobtracker.platsbanken.entrylevel.dto.EntryLevelAdResponse;
 import se.danzavodnik.jobtracker.platsbanken.entrylevel.dto.EntryLevelSearchResult;
+import se.danzavodnik.jobtracker.platsbanken.search.SortOrder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,7 +69,8 @@ class EntryLevelJobServiceTest {
     @Test
     void passesProfileToPlatsbanken_andCountsExclusions() {
         List<PlatsbankenAd> ads = List.of(goodAd("1"), adWithoutLocation("2"), telemarketingAd("3"), goodAd("4"));
-        when(client.searchEntryLevel("junior", false, 100, 0)).thenReturn(page(ads));
+        when(client.search(argThat(c -> c != null && "junior".equals(c.query()) && !c.traineeOnly()
+                && c.noExperience() && c.noDrivingLicense() && c.sort() == SortOrder.NEWEST), eq(100), eq(0))).thenReturn(page(ads));
 
         EntryLevelSearchResult result = service.search(OWNER, JobProfile.JUNIOR, 20);
 
@@ -81,43 +83,43 @@ class EntryLevelJobServiceTest {
 
     @Test
     void fetchesMorePages_whenTheFilterRemovesTooMany() {
-        when(client.searchEntryLevel(isNull(), eq(true), eq(100), eq(0)))
+        when(client.search(argThat(c -> c != null && c.query() == null && c.traineeOnly()), eq(100), eq(0)))
                 .thenReturn(page(fullPage("bad", this::adWithoutLocation)));
-        when(client.searchEntryLevel(isNull(), eq(true), eq(100), eq(100)))
+        when(client.search(argThat(c -> c != null && c.query() == null && c.traineeOnly()), eq(100), eq(100)))
                 .thenReturn(page(List.of(goodAd("good1"), goodAd("good2"))));
 
         EntryLevelSearchResult result = service.search(OWNER, JobProfile.TRAINEE, 20);
 
         assertThat(result.ads()).hasSize(2);
         assertThat(result.scanned()).isEqualTo(102);
-        verify(client, times(2)).searchEntryLevel(any(), anyBoolean(), anyInt(), anyInt());
+        verify(client, times(2)).search(any(), anyInt(), anyInt());
     }
 
     @Test
     void neverFetchesMoreThanMaxPages() {
-        when(client.searchEntryLevel(any(), anyBoolean(), anyInt(), anyInt()))
+        when(client.search(any(), anyInt(), anyInt()))
                 .thenAnswer(inv -> page(fullPage("p" + inv.getArgument(3), this::adWithoutLocation)));
 
         EntryLevelSearchResult result = service.search(OWNER, JobProfile.ALL, 20);
 
         assertThat(result.ads()).isEmpty();
-        verify(client, times(EntryLevelJobService.MAX_PAGES)).searchEntryLevel(any(), anyBoolean(), anyInt(), anyInt());
+        verify(client, times(EntryLevelJobService.MAX_PAGES)).search(any(), anyInt(), anyInt());
     }
 
     @Test
     void stopsAsSoonAsTheLimitIsReached() {
-        when(client.searchEntryLevel(any(), anyBoolean(), eq(100), eq(0)))
+        when(client.search(any(), eq(100), eq(0)))
                 .thenReturn(page(fullPage("ok", this::goodAd)));
 
         EntryLevelSearchResult result = service.search(OWNER, JobProfile.ALL, 5);
 
         assertThat(result.ads()).hasSize(5);
-        verify(client, times(1)).searchEntryLevel(any(), anyBoolean(), anyInt(), anyInt());
+        verify(client, times(1)).search(any(), anyInt(), anyInt());
     }
 
     @Test
     void marksAdsTheUserHasAlreadyImported() {
-        when(client.searchEntryLevel(any(), anyBoolean(), anyInt(), eq(0)))
+        when(client.search(any(), anyInt(), eq(0)))
                 .thenReturn(page(List.of(goodAd("1"), goodAd("2"))));
         JobApplication imported = new JobApplication(OWNER, "Butiksbiträde", "Acme AB", ApplicationSource.PLATSBANKEN);
         imported.setExternalId("2");
@@ -132,11 +134,21 @@ class EntryLevelJobServiceTest {
     void skipsDuplicateAdsAcrossPages() {
         List<PlatsbankenAd> firstPage = new ArrayList<>(fullPage("x", this::adWithoutLocation));
         firstPage.set(0, goodAd("dup"));
-        when(client.searchEntryLevel(any(), anyBoolean(), anyInt(), eq(0))).thenReturn(page(firstPage));
-        when(client.searchEntryLevel(any(), anyBoolean(), anyInt(), eq(100))).thenReturn(page(List.of(goodAd("dup"))));
+        when(client.search(any(), anyInt(), eq(0))).thenReturn(page(firstPage));
+        when(client.search(any(), anyInt(), eq(100))).thenReturn(page(List.of(goodAd("dup"))));
 
         EntryLevelSearchResult result = service.search(OWNER, JobProfile.ALL, 20);
 
         assertThat(result.ads()).extracting(EntryLevelAdResponse::id).containsExactly("dup");
+    }
+
+    @Test
+    void search_passesLocationFiltersToPlatsbanken() {
+        when(client.search(any(), anyInt(), anyInt())).thenReturn(page(List.of()));
+
+        service.search(OWNER, JobProfile.RETAIL, List.of("otaF_bQY_4ZD"), List.of("zBon_eET_fFU"), 20);
+
+        verify(client).search(argThat(c -> c != null && c.municipalities().equals(List.of("otaF_bQY_4ZD"))
+                && c.regions().equals(List.of("zBon_eET_fFU"))), eq(100), eq(0));
     }
 }

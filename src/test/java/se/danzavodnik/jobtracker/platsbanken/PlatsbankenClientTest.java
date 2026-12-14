@@ -8,8 +8,11 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
+import se.danzavodnik.jobtracker.platsbanken.search.SortOrder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -62,11 +65,11 @@ class PlatsbankenClientTest {
 
     @Test
     void search_callsSearchEndpoint_andParsesResponse() {
-        server.expect(requestTo(BASE_URL + "/search?q=java&limit=20&offset=0"))
+        server.expect(requestTo(BASE_URL + "/search?q=java&sort=relevance&limit=20&offset=0"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(SEARCH_JSON, MediaType.APPLICATION_JSON));
 
-        PlatsbankenSearchResponse response = client.search("java", 20, 0);
+        PlatsbankenSearchResponse response = client.search(JobSearchCriteria.ofQuery("java"), 20, 0);
 
         assertThat(response.totalCount()).isEqualTo(289);
         assertThat(response.hitsOrEmpty()).hasSize(1);
@@ -84,10 +87,10 @@ class PlatsbankenClientTest {
 
     @Test
     void search_throwsUnavailable_whenPlatsbankenReturnsServerError() {
-        server.expect(requestTo(BASE_URL + "/search?q=java&limit=20&offset=0"))
+        server.expect(requestTo(BASE_URL + "/search?q=java&sort=relevance&limit=20&offset=0"))
                 .andRespond(withServerError());
 
-        assertThatThrownBy(() -> client.search("java", 20, 0))
+        assertThatThrownBy(() -> client.search(JobSearchCriteria.ofQuery("java"), 20, 0))
                 .isInstanceOf(PlatsbankenUnavailableException.class);
     }
 
@@ -149,7 +152,7 @@ class PlatsbankenClientTest {
             """;
 
     @Test
-    void searchEntryLevel_sendsFilterParameters_andParsesExtraFields() {
+    void search_sendsRequirementFilters_andParsesExtraFields() {
         server.expect(requestTo(startsWith(BASE_URL + "/search")))
                 .andExpect(queryParam("q", "junior"))
                 .andExpect(queryParam("experience", "false"))
@@ -159,7 +162,8 @@ class PlatsbankenClientTest {
                 .andExpect(queryParam("offset", "200"))
                 .andRespond(withSuccess(ENTRY_LEVEL_JSON, MediaType.APPLICATION_JSON));
 
-        PlatsbankenSearchResponse response = client.searchEntryLevel("junior", false, 100, 200);
+        PlatsbankenSearchResponse response = client.search(new JobSearchCriteria("junior", null, null,
+                true, true, null, null, false, false, null, SortOrder.NEWEST), 100, 200);
 
         PlatsbankenAd ad = response.hitsOrEmpty().get(0);
         assertThat(ad.experienceRequired()).isFalse();
@@ -176,16 +180,38 @@ class PlatsbankenClientTest {
     }
 
     @Test
-    void searchEntryLevel_withTraineeProfile_addsTraineeFlag_andOmitsEmptyQuery() {
-        server.expect(requestTo(BASE_URL + "/search?experience=false&driving-license-required=false"
+    void search_withTraineeOnly_addsTraineeFlag_andOmitsEmptyQuery() {
+        server.expect(requestTo(BASE_URL + "/search?driving-license-required=false&experience=false"
                         + "&trainee=true&sort=pubdate-desc&limit=100&offset=0"))
                 .andRespond(withSuccess("""
                         {"total": {"value": 0}, "hits": []}
                         """, MediaType.APPLICATION_JSON));
 
-        PlatsbankenSearchResponse response = client.searchEntryLevel(null, true, 100, 0);
+        PlatsbankenSearchResponse response = client.search(new JobSearchCriteria(null, null, null,
+                true, true, null, null, false, true, null, SortOrder.NEWEST), 100, 0);
 
         assertThat(response.hitsOrEmpty()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void search_sendsLocationAndOtherFilters_asRepeatedParameters() {
+        server.expect(requestTo(BASE_URL + "/search?q=lager"
+                        + "&municipality=otaF_bQY_4ZD&municipality=AvNB_uwa_6n6"
+                        + "&region=zBon_eET_fFU"
+                        + "&worktime-extent=6YE1_gAC_R2G"
+                        + "&employment-type=PFZr_Syz_cUq"
+                        + "&remote=true"
+                        + "&published-after=10080"
+                        + "&sort=applydate-asc&limit=20&offset=40"))
+                .andRespond(withSuccess("""
+                        {"total": {"value": 0}, "hits": []}
+                        """, MediaType.APPLICATION_JSON));
+
+        client.search(new JobSearchCriteria("lager", List.of("otaF_bQY_4ZD", "AvNB_uwa_6n6"),
+                List.of("zBon_eET_fFU"), false, false, List.of("6YE1_gAC_R2G"), List.of("PFZr_Syz_cUq"),
+                true, false, 7, SortOrder.DEADLINE), 20, 40);
+
         server.verify();
     }
 }

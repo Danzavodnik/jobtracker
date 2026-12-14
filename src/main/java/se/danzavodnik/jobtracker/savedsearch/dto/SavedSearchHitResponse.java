@@ -4,6 +4,7 @@ import se.danzavodnik.jobtracker.savedsearch.SavedSearchHit;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 public record SavedSearchHitResponse(
         Long id,
@@ -13,6 +14,7 @@ public record SavedSearchHitResponse(
         String location,
         LocalDate deadline,
         String url,
+        LocalDateTime published,
         boolean seen,
         Instant foundAt
 ) {
@@ -25,6 +27,7 @@ public record SavedSearchHitResponse(
                 hit.getLocation(),
                 hit.getDeadline(),
                 hit.getUrl(),
+                hit.getPublishedAt(),
                 hit.isSeen(),
                 hit.getFoundAt()
         );

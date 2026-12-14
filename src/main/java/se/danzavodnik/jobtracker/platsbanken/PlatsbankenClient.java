@@ -6,6 +6,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
 import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.platsbanken.search.JobSearchCriteria;
 
 import java.util.Optional;
 
@@ -16,52 +17,48 @@ import java.util.Optional;
 @Component
 public class PlatsbankenClient {
 
+    private static final int MINUTES_PER_DAY = 24 * 60;
+
     private final RestClient restClient;
 
     public PlatsbankenClient(RestClient platsbankenRestClient) {
         this.restClient = platsbankenRestClient;
     }
 
-    public PlatsbankenSearchResponse search(String query, int limit, int offset) {
-        try {
-            PlatsbankenSearchResponse response = restClient.get()
-                    .uri(uriBuilder -> uriBuilder
-                            .path("/search")
-                            .queryParam("q", query)
-                            .queryParam("limit", limit)
-                            .queryParam("offset", offset)
-                            .build())
-                    .retrieve()
-                    .body(PlatsbankenSearchResponse.class);
-
-            return response != null ? response : new PlatsbankenSearchResponse(null, null);
-        } catch (RestClientException e) {
-            throw new PlatsbankenUnavailableException("Search in Platsbanken failed", e);
-        }
-    }
-
     /**
-     * Sökning efter instegsjobb. Platsbanken filtrerar själv bort annonser som kräver erfarenhet eller körkort.
-     * Nyaste annonserna först, som ett flöde.
-     *
-     * @param query       fritext, eller null för alla annonser
-     * @param traineeOnly true = bara annonser som Platsbanken bedömer som traineetjänster
+     * Söker i Platsbanken med alla filter i criteria. Varje lista skickas som upprepade parametrar,
+     * t.ex. municipality=A&municipality=B, vilket Platsbanken tolkar som "A eller B".
      */
-    public PlatsbankenSearchResponse searchEntryLevel(String query, boolean traineeOnly, int limit, int offset) {
+    public PlatsbankenSearchResponse search(JobSearchCriteria criteria, int limit, int offset) {
         try {
             PlatsbankenSearchResponse response = restClient.get()
                     .uri(uriBuilder -> {
                         uriBuilder.path("/search");
-                        if (query != null && !query.isBlank()) {
-                            uriBuilder.queryParam("q", query);
+                        if (criteria.query() != null) {
+                            uriBuilder.queryParam("q", criteria.query());
                         }
-                        uriBuilder.queryParam("experience", false)
-                                .queryParam("driving-license-required", false);
-                        if (traineeOnly) {
+                        criteria.municipalities().forEach(id -> uriBuilder.queryParam("municipality", id));
+                        criteria.regions().forEach(id -> uriBuilder.queryParam("region", id));
+                        criteria.worktimeExtents().forEach(id -> uriBuilder.queryParam("worktime-extent", id));
+                        criteria.employmentTypes().forEach(id -> uriBuilder.queryParam("employment-type", id));
+                        if (criteria.noDrivingLicense()) {
+                            uriBuilder.queryParam("driving-license-required", false);
+                        }
+                        if (criteria.noExperience()) {
+                            uriBuilder.queryParam("experience", false);
+                        }
+                        if (criteria.remoteOnly()) {
+                            uriBuilder.queryParam("remote", true);
+                        }
+                        if (criteria.traineeOnly()) {
                             uriBuilder.queryParam("trainee", true);
                         }
+                        if (criteria.publishedWithinDays() != null) {
+                            // Platsbanken tar emot antal minuter bakåt i tiden
+                            uriBuilder.queryParam("published-after", criteria.publishedWithinDays() * MINUTES_PER_DAY);
+                        }
                         return uriBuilder
-                                .queryParam("sort", "pubdate-desc")
+                                .queryParam("sort", criteria.sort().apiValue())
                                 .queryParam("limit", limit)
                                 .queryParam("offset", offset)
                                 .build();
@@ -71,7 +68,7 @@ public class PlatsbankenClient {
 
             return response != null ? response : new PlatsbankenSearchResponse(null, null);
         } catch (RestClientException e) {
-            throw new PlatsbankenUnavailableException("Entry-level search in Platsbanken failed", e);
+            throw new PlatsbankenUnavailableException("Search in Platsbanken failed", e);
         }
     }
 

@@ -2,6 +2,7 @@ package se.danzavodnik.jobtracker.jobapplication;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -21,4 +22,7 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
     boolean existsByOwnerIdAndExternalId(Long ownerId, String externalId);
 
     List<JobApplication> findByOwnerIdAndExternalIdIn(Long ownerId, Collection<String> externalIds);
+
+    /** Sökta jobb inom ett datumintervall (båda datumen inräknade), äldst först – underlaget till aktivitetsrapporten. */
+    List<JobApplication> findByOwnerIdAndAppliedAtBetweenOrderByAppliedAtAscIdAsc(Long ownerId, LocalDate from, LocalDate to);
 }

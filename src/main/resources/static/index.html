@@ -4,159 +4,311 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Jobtracker</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='4' width='14' height='10' fill='%23000080'/%3E%3Crect x='5' y='2' width='6' height='3' fill='none' stroke='%23000080'/%3E%3Crect x='1' y='8' width='14' height='1' fill='%23c0c0c0'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="/assets/styles.css">
     <script src="/assets/app.js" defer></script>
 </head>
 <body>
 
-<!-- ============ Inloggning ============ -->
-<main id="login-view" class="login" hidden>
-    <div class="card login-card">
-        <h1 class="logo">Jobtracker</h1>
-        <p class="muted">Håll koll på dina jobbansökningar och hitta nya annonser på Platsbanken.</p>
-
-        <form id="login-form" class="stack">
-            <label>E-post
-                <input type="email" name="email" autocomplete="username" required>
-            </label>
-            <label>Lösenord
-                <input type="password" name="password" autocomplete="current-password" required>
-            </label>
-            <button type="submit" class="primary">Logga in</button>
-        </form>
-
-        <details class="register">
-            <summary>Inget konto? Skapa ett</summary>
-            <form id="register-form" class="stack">
-                <label>E-post
-                    <input type="email" name="email" autocomplete="username" required>
-                </label>
-                <label>Lösenord (minst 12 tecken)
-                    <input type="password" name="password" autocomplete="new-password" minlength="12" required>
-                </label>
-                <button type="submit">Skapa konto</button>
-            </form>
-        </details>
-
-        <p id="login-message" class="message" role="alert"></p>
-    </div>
-</main>
-
-<!-- ============ Appen ============ -->
-<div id="app-view" hidden>
-    <header class="topbar">
-        <span class="logo">Jobtracker</span>
-        <nav class="tabs" role="tablist">
-            <button class="tab" data-tab="applications">Mina ansökningar</button>
-            <button class="tab" data-tab="search">Sök på Platsbanken</button>
-            <button class="tab" data-tab="entry-level">Bredare sökning</button>
-            <button class="tab" data-tab="saved-searches">Bevakningar</button>
-            <button class="tab" data-tab="profile">Profil</button>
-        </nav>
-        <span class="user">
-            <span id="user-email" class="muted"></span>
-            <button id="logout-button" class="link">Logga ut</button>
-        </span>
-    </header>
-
-    <p id="toast" class="toast" role="status" hidden></p>
-
-    <main class="content">
-
-        <!-- Mina ansökningar -->
-        <section id="tab-applications" class="tab-panel">
-            <div class="row between">
-                <h2>Mina ansökningar</h2>
-                <label class="inline">Visa
-                    <select id="status-filter">
-                        <option value="">Alla</option>
-                    </select>
-                </label>
+<!-- ================= Inloggning ================= -->
+<main id="login-view" class="desktop centered" hidden>
+    <section class="window login-window" aria-labelledby="login-title">
+        <header class="title-bar">
+            <span class="title-icon" aria-hidden="true"></span>
+            <h1 id="login-title" class="title-text">Jobtracker – Logga in</h1>
+            <span class="title-controls" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
+        </header>
+        <div class="window-body">
+            <div class="login-intro">
+                <div class="big-logo" aria-hidden="true">JT</div>
+                <p>Välkommen! Sök jobb på Platsbanken, spara annonser och få underlaget till din aktivitetsrapport klart.</p>
             </div>
 
-            <details class="card">
-                <summary>+ Lägg till en ansökan manuellt</summary>
-                <form id="application-form" class="grid-form">
-                    <label>Titel <input name="title" required maxlength="200"></label>
-                    <label>Företag <input name="company" required maxlength="200"></label>
-                    <label>Ort <input name="location" maxlength="200"></label>
-                    <label>Sista ansökningsdag <input name="deadline" type="date"></label>
-                    <label class="wide">Länk <input name="url" type="url" maxlength="1000"></label>
-                    <label class="wide">Anteckningar <textarea name="notes" rows="2"></textarea></label>
-                    <button type="submit" class="primary">Spara</button>
+            <form id="login-form" class="form-grid">
+                <label for="login-email">E-post:</label>
+                <input id="login-email" type="email" name="email" autocomplete="username" required>
+                <label for="login-password">Lösenord:</label>
+                <input id="login-password" type="password" name="password" autocomplete="current-password" required>
+                <div class="form-buttons">
+                    <button type="submit" class="default">Logga in</button>
+                </div>
+            </form>
+
+            <details class="register">
+                <summary>Inget konto? Skapa ett här</summary>
+                <form id="register-form" class="form-grid">
+                    <label for="register-email">E-post:</label>
+                    <input id="register-email" type="email" name="email" autocomplete="username" required>
+                    <label for="register-password">Lösenord:</label>
+                    <input id="register-password" type="password" name="password" autocomplete="new-password"
+                           minlength="12" required aria-describedby="password-hint">
+                    <span></span><small id="password-hint">Minst 12 tecken.</small>
+                    <div class="form-buttons">
+                        <button type="submit">Skapa konto</button>
+                    </div>
                 </form>
             </details>
 
-            <div id="application-list" class="list"></div>
-        </section>
+            <p id="login-message" class="message" role="alert"></p>
+        </div>
+    </section>
+</main>
 
-        <!-- Sök på Platsbanken -->
-        <section id="tab-search" class="tab-panel" hidden>
-            <h2>Sök på Platsbanken</h2>
-            <form id="search-form" class="row">
-                <input name="q" placeholder="t.ex. java stockholm" required>
-                <label class="inline"><input type="checkbox" name="sortByMatch" checked> Bäst matchning först</label>
-                <button type="submit" class="primary">Sök</button>
-            </form>
-            <p id="search-summary" class="muted"></p>
-            <div id="search-results" class="list"></div>
-        </section>
+<!-- ================= Appen ================= -->
+<div id="app-view" class="desktop" hidden>
+    <section class="window main-window">
+        <header class="title-bar">
+            <span class="title-icon" aria-hidden="true"></span>
+            <h1 class="title-text">Jobtracker</h1>
+            <span class="title-controls" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
+        </header>
 
-        <!-- Bredare sökning -->
-        <section id="tab-entry-level" class="tab-panel" hidden>
-            <h2>Bredare sökning</h2>
-            <p class="muted">
-                Jobb utanför dina färdigheter: ingen erfarenhet eller körkort krävs, heltid eller minst 80 %,
-                aldrig telefonförsäljning. Nyaste annonserna först.
-            </p>
-            <div id="profile-buttons" class="button-row"></div>
-            <p id="entry-level-summary" class="muted"></p>
-            <div id="entry-level-results" class="list"></div>
-        </section>
+        <nav class="tabs" role="tablist" aria-label="Avsnitt">
+            <button class="tab" role="tab" data-tab="applications">Mina jobb</button>
+            <button class="tab" role="tab" data-tab="search">Sök jobb</button>
+            <button class="tab" role="tab" data-tab="entry-level">Bredare sökning</button>
+            <button class="tab" role="tab" data-tab="saved-searches">Bevakningar</button>
+            <button class="tab" role="tab" data-tab="report">Aktivitetsrapport</button>
+            <button class="tab" role="tab" data-tab="profile">Profil</button>
+        </nav>
 
-        <!-- Bevakningar -->
-        <section id="tab-saved-searches" class="tab-panel" hidden>
-            <h2>Bevakningar</h2>
-            <p class="muted">Sparade sökningar körs automatiskt varje morgon och samlar nya annonser.</p>
-            <form id="saved-search-form" class="row">
-                <input name="name" placeholder="Namn, t.ex. Java i Stockholm" required maxlength="100">
-                <input name="query" placeholder="Sökord, t.ex. java stockholm" required maxlength="200">
-                <button type="submit" class="primary">Spara bevakning</button>
-            </form>
-            <div id="saved-search-list" class="list"></div>
-        </section>
+        <div class="window-body tab-area">
 
-        <!-- Profil -->
-        <section id="tab-profile" class="tab-panel" hidden>
-            <h2>Profil</h2>
+            <!-- ---------- Mina jobb ---------- -->
+            <section id="tab-applications" class="tab-panel" role="tabpanel">
+                <div class="toolbar">
+                    <label for="status-filter">Visa:</label>
+                    <select id="status-filter">
+                        <option value="">Alla</option>
+                    </select>
+                    <span class="spacer"></span>
+                    <span id="applications-count" class="muted"></span>
+                </div>
 
-            <div class="card">
-                <h3>Mina färdigheter</h3>
-                <p class="muted">Används för att poängsätta annonser. En per rad eller separerade med komma.</p>
-                <form id="skills-form" class="stack">
-                    <textarea name="skills" rows="4" placeholder="Java&#10;SQL&#10;Spring Boot"></textarea>
-                    <button type="submit" class="primary">Spara färdigheter</button>
-                </form>
-            </div>
+                <fieldset>
+                    <legend>Lägg till ett jobb</legend>
+                    <form id="application-form" class="add-form">
+                        <label>Tjänst <input name="title" required maxlength="200" placeholder="t.ex. Lagerarbetare"></label>
+                        <label>Arbetsgivare <input name="company" required maxlength="200"></label>
+                        <label>Ort <input name="location" maxlength="200"></label>
+                        <label>Länk till annonsen <input name="url" type="url" maxlength="1000" placeholder="https://"></label>
+                        <label>Sista ansökningsdag <input name="deadline" type="date"></label>
+                        <label class="wide">Anteckningar <input name="notes" maxlength="2000"></label>
+                        <div class="checks wide">
+                            <label class="check"><input type="checkbox" name="applied" checked> Jag har redan sökt jobbet, den</label>
+                            <input type="date" name="appliedAt" aria-label="Datum då jobbet söktes">
+                            <label class="check"><input type="checkbox" name="spontaneous"> Spontanansökan (ingen annons)</label>
+                        </div>
+                        <div class="form-buttons wide">
+                            <button type="submit" class="default">Lägg till</button>
+                        </div>
+                    </form>
+                </fieldset>
 
-            <div class="card">
-                <h3>Mina uppgifter</h3>
-                <p class="muted">Ladda ner allt appen har sparat om dig som en JSON-fil.</p>
-                <button id="export-button">Ladda ner mina data</button>
-            </div>
+                <div id="application-list" class="list-view" aria-live="polite"></div>
+            </section>
 
-            <div class="card danger-zone">
-                <h3>Radera konto</h3>
-                <p class="muted">Tar bort kontot och all data för gott.</p>
-                <form id="delete-account-form" class="row">
-                    <input type="password" name="password" placeholder="Bekräfta med lösenord" required>
-                    <button type="submit" class="danger">Radera mitt konto</button>
-                </form>
-            </div>
+            <!-- ---------- Sök jobb ---------- -->
+            <section id="tab-search" class="tab-panel" role="tabpanel" hidden>
+                <div class="split">
+                    <form id="search-form" class="filters" aria-label="Sökfilter">
+                        <fieldset>
+                            <legend>Sökord</legend>
+                            <input name="q" type="search" maxlength="200" placeholder="Yrke, företag, ord i annonsen…">
+                        </fieldset>
 
-            <p class="muted">API-dokumentation: <a href="/swagger-ui.html" target="_blank" rel="noopener">Swagger UI</a></p>
-        </section>
-    </main>
+                        <fieldset>
+                            <legend>Ort</legend>
+                            <div class="location-picker" data-picker="search"></div>
+                        </fieldset>
+
+                        <fieldset>
+                            <legend>Krav</legend>
+                            <label class="check"><input type="checkbox" name="noDrivingLicense"> Inget körkort krävs</label>
+                            <label class="check"><input type="checkbox" name="noExperience"> Ingen erfarenhet krävs</label>
+                            <label class="check"><input type="checkbox" name="remoteOnly"> Distansarbete</label>
+                            <label class="check"><input type="checkbox" name="traineeOnly"> Bara traineejobb</label>
+                        </fieldset>
+
+                        <fieldset>
+                            <legend>Omfattning</legend>
+                            <div id="worktime-options" class="option-list"><span class="muted">Laddar…</span></div>
+                        </fieldset>
+
+                        <fieldset>
+                            <legend>Anställningsform</legend>
+                            <div id="employment-options" class="option-list scroll"><span class="muted">Laddar…</span></div>
+                        </fieldset>
+
+                        <fieldset>
+                            <legend>Publicerad</legend>
+                            <select name="publishedWithinDays" aria-label="Publicerad">
+                                <option value="">När som helst</option>
+                                <option value="1">Senaste dygnet</option>
+                                <option value="3">Senaste 3 dagarna</option>
+                                <option value="7">Senaste veckan</option>
+                                <option value="14">Senaste 2 veckorna</option>
+                                <option value="30">Senaste månaden</option>
+                            </select>
+                        </fieldset>
+
+                        <div class="form-buttons">
+                            <button type="submit" class="default">Sök</button>
+                            <button type="button" id="clear-filters">Rensa</button>
+                        </div>
+                        <button type="button" id="save-as-watch" class="full">Spara som bevakning…</button>
+                    </form>
+
+                    <div class="results">
+                        <div class="toolbar">
+                            <label for="sort-order">Sortera:</label>
+                            <select id="sort-order" form="search-form" name="sort">
+                                <option value="">Mest relevant / nyast</option>
+                                <option value="NEWEST">Nyast först</option>
+                                <option value="RELEVANCE">Mest relevant</option>
+                                <option value="DEADLINE">Sista ansökningsdag</option>
+                                <option value="MATCH">Bäst matchning mot mina färdigheter</option>
+                            </select>
+                            <span class="spacer"></span>
+                            <span id="search-summary" class="muted" aria-live="polite"></span>
+                        </div>
+                        <div id="search-results" class="list-view">
+                            <p class="empty">Välj filter till vänster och tryck på <b>Sök</b>. Utan filter visas de nyaste annonserna.</p>
+                        </div>
+                        <div id="search-pager" class="pager" hidden>
+                            <button type="button" id="prev-page">◄ Föregående</button>
+                            <span id="page-info"></span>
+                            <button type="button" id="next-page">Nästa ►</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------- Bredare sökning ---------- -->
+            <section id="tab-entry-level" class="tab-panel" role="tabpanel" hidden>
+                <p class="info-box">
+                    Jobb utanför dina färdigheter: ingen erfarenhet eller körkort krävs, heltid eller minst 80 %,
+                    aldrig telefonförsäljning. Annonser utan ort sorteras bort, annat som saknas visas som en varning.
+                </p>
+                <div class="split narrow">
+                    <div class="filters">
+                        <fieldset>
+                            <legend>Ort (valfritt)</legend>
+                            <div class="location-picker" data-picker="entry"></div>
+                        </fieldset>
+                    </div>
+                    <div class="results">
+                        <div id="profile-buttons" class="button-row" aria-label="Typ av jobb"></div>
+                        <p id="entry-level-summary" class="status-line" aria-live="polite"></p>
+                        <div id="entry-level-results" class="list-view">
+                            <p class="empty">Välj en typ av jobb ovan.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------- Bevakningar ---------- -->
+            <section id="tab-saved-searches" class="tab-panel" role="tabpanel" hidden>
+                <p class="info-box">
+                    Bevakningar körs automatiskt varje morgon och samlar nya annonser.
+                    Det enklaste sättet att skapa en är att ställa in filter under <b>Sök jobb</b> och
+                    klicka på <b>Spara som bevakning…</b>
+                </p>
+                <fieldset>
+                    <legend>Snabb bevakning med bara sökord</legend>
+                    <form id="saved-search-form" class="inline-form">
+                        <label>Namn <input name="name" required maxlength="100" placeholder="t.ex. Lager i Uppsala"></label>
+                        <label>Sökord <input name="query" required maxlength="200" placeholder="t.ex. lager uppsala"></label>
+                        <button type="submit" class="default">Spara</button>
+                    </form>
+                </fieldset>
+                <div id="saved-search-list" class="list-view"></div>
+            </section>
+
+            <!-- ---------- Aktivitetsrapport ---------- -->
+            <section id="tab-report" class="tab-panel" role="tabpanel" hidden>
+                <div class="toolbar no-print">
+                    <label for="report-month">Månad:</label>
+                    <input type="month" id="report-month">
+                    <button type="button" id="report-csv">Ladda ner (Excel/CSV)</button>
+                    <button type="button" id="report-copy">Kopiera som text</button>
+                    <button type="button" id="report-print">Skriv ut</button>
+                </div>
+                <div id="report-summary" class="report-summary"></div>
+                <div class="table-wrap">
+                    <table id="report-table" class="report-table">
+                        <thead>
+                        <tr>
+                            <th scope="col">Datum</th>
+                            <th scope="col">Tjänst</th>
+                            <th scope="col">Arbetsgivare</th>
+                            <th scope="col">Ort</th>
+                            <th scope="col">Typ</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <p class="muted no-print">
+                    Appen kan inte skicka in rapporten åt dig – det görs med e-legitimation på
+                    <a href="https://arbetsformedlingen.se/for-arbetssokande/arbetslos---vad-hander-nu/aktivitetsrapportera"
+                       target="_blank" rel="noopener noreferrer">Arbetsförmedlingens webbplats</a>.
+                    Sökdatumet sätts automatiskt när du markerar ett jobb som <i>Sökt</i> och kan ändras under <b>Mina jobb</b>.
+                </p>
+            </section>
+
+            <!-- ---------- Profil ---------- -->
+            <section id="tab-profile" class="tab-panel" role="tabpanel" hidden>
+                <fieldset>
+                    <legend>Mina färdigheter</legend>
+                    <p class="muted">Används för att poängsätta annonser. En per rad eller separerade med komma.</p>
+                    <form id="skills-form" class="stack">
+                        <textarea name="skills" rows="5" placeholder="Java&#10;Truckkort&#10;Kassahantering"></textarea>
+                        <div class="form-buttons"><button type="submit" class="default">Spara färdigheter</button></div>
+                    </form>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Mina uppgifter</legend>
+                    <p class="muted">Ladda ner allt appen har sparat om dig som en fil.</p>
+                    <button id="export-button" type="button">Ladda ner mina data</button>
+                </fieldset>
+
+                <fieldset class="danger-zone">
+                    <legend>Radera konto</legend>
+                    <p class="muted">Tar bort kontot och all data för gott.</p>
+                    <form id="delete-account-form" class="inline-form">
+                        <label>Lösenord <input type="password" name="password" required autocomplete="current-password"></label>
+                        <button type="submit" class="danger">Radera mitt konto</button>
+                    </form>
+                </fieldset>
+
+                <p class="muted">API-dokumentation: <a href="/swagger-ui.html" target="_blank" rel="noopener">Swagger UI</a></p>
+            </section>
+        </div>
+
+        <footer class="status-bar">
+            <span id="status-text" class="status-cell grow">Klar</span>
+            <span class="status-cell">Data från Platsbanken</span>
+        </footer>
+    </section>
+
+    <!-- Aktivitetsfältet längst ner -->
+    <footer class="taskbar">
+        <span class="start-button" aria-hidden="true"><span class="title-icon"></span>Jobtracker</span>
+        <span class="taskbar-spacer"></span>
+        <span class="tray">
+            <span id="user-email"></span>
+            <button id="logout-button" type="button" class="small">Logga ut</button>
+            <span id="clock" aria-hidden="true"></span>
+        </span>
+    </footer>
+</div>
+
+<div id="toast" class="toast window" role="status" hidden>
+    <header class="title-bar"><span class="title-text">Meddelande</span></header>
+    <div class="window-body"><span class="toast-icon" aria-hidden="true">i</span><span id="toast-text"></span></div>
 </div>
 
 </body>

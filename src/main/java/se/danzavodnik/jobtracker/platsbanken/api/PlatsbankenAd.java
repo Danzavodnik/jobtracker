@@ -99,6 +99,22 @@ public record PlatsbankenAd(
         return scopeOfWork != null ? scopeOfWork.max() : null;
     }
 
+    /** "100%", "80–100%", "minst 50%", "Heltid" eller null om inget är angivet. */
+    public String scopeDescription() {
+        Integer min = scopeMin();
+        Integer max = scopeMax();
+        if (min != null && max != null) {
+            return min.equals(max) ? max + "%" : min + "–" + max + "%";
+        }
+        if (max != null) {
+            return max + "%";
+        }
+        if (min != null) {
+            return "minst " + min + "%";
+        }
+        return workingHoursLabel();
+    }
+
     public String workingHoursLabel() {
         return workingHoursType != null ? workingHoursType.label() : null;
     }

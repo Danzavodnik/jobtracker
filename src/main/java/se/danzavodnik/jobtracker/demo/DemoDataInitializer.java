@@ -85,13 +85,13 @@ public class DemoDataInitializer implements ApplicationRunner {
 
         applicationRepository.saveAll(List.of(
                 application(id, "Junior Java Developer", "Exempelbolaget AB", "Stockholm",
-                        ApplicationStatus.INTERVIEW, today.plusDays(10), "Second interview booked."),
+                        ApplicationStatus.INTERVIEW, today.plusDays(10), today.minusDays(12), "Second interview booked."),
                 application(id, "Backend Developer Trainee", "Testföretaget Norr AB", "Umeå",
-                        ApplicationStatus.APPLIED, today.plusDays(21), "Sent CV and cover letter."),
+                        ApplicationStatus.APPLIED, today.plusDays(21), today.minusDays(3), "Sent CV and cover letter."),
                 application(id, "Systemutvecklare", "Fiktiva Data AB", "Göteborg",
-                        ApplicationStatus.INTERESTED, today.plusDays(30), null),
+                        ApplicationStatus.INTERESTED, today.plusDays(30), null, null),
                 application(id, "Lagermedarbetare", "Demo Logistik AB", "Malmö",
-                        ApplicationStatus.REJECTED, null, "Position filled internally.")
+                        ApplicationStatus.REJECTED, null, today.minusDays(20), "Position filled internally.")
         ));
 
         savedSearchRepository.save(new SavedSearch(id, "Java i Stockholm", "java stockholm"));
@@ -101,10 +101,12 @@ public class DemoDataInitializer implements ApplicationRunner {
     }
 
     private static JobApplication application(Long ownerId, String title, String company, String location,
-                                              ApplicationStatus status, LocalDate deadline, String notes) {
+                                              ApplicationStatus status, LocalDate deadline, LocalDate appliedAt,
+                                              String notes) {
         JobApplication application = new JobApplication(ownerId, title, company, ApplicationSource.MANUAL);
         application.setLocation(location);
         application.setStatus(status);
+        application.setAppliedAt(appliedAt);
         application.setDeadline(deadline);
         application.setNotes(notes);
         return application;

@@ -1,3 +1,8 @@
 @echo off
-rem Dubbelklicka f√∂r att starta Jobtracker
+rem Dubbelklicka fîr att starta Jobtracker
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start.ps1"
+if errorlevel 1 (
+  echo.
+  echo NÜgot gick fel - se meddelandet ovanfîr.
+  pause
+)
