@@ -18,6 +18,7 @@ against the user's own skills.
   at least 80 %, never telemarketing
 - **Accounts** – registration, login with JWT and refresh token rotation, export of all personal data,
   account deletion
+- **Web interface** – a lightweight single-page frontend in plain HTML, CSS and JavaScript, served by the application
 
 ## Tech stack
 
@@ -31,6 +32,7 @@ against the user's own skills.
 | Testing | JUnit 5, Mockito, AssertJ, MockMvc, `MockRestServiceServer`, Testcontainers |
 | Delivery | Docker (multi-stage build), Docker Compose, GitHub Actions, Dependabot |
 | Docs | OpenAPI 3 / Swagger UI (springdoc) |
+| Frontend | Plain HTML, CSS and JavaScript (no framework, no build step) |
 
 ## Architecture
 
@@ -50,6 +52,8 @@ se.danzavodnik.jobtracker
 ├── matching        scoring ads against skills
 ├── demo            demo account with fictional data
 └── common          global error handling, data retention job, OpenAPI and clock config
+
+src/main/resources/static   web interface (index.html, assets/app.js, assets/styles.css)
 ```
 
 Some design decisions:
@@ -99,13 +103,19 @@ All endpoints except authentication, health and documentation require `Authoriza
 
 ### Run locally
 
+On Windows, double-click **`start.cmd`** (or run `.\start.ps1`). The script checks that Docker is running,
+creates a local JWT signing key on first run (stored in `.jwt-secret`, which is git-ignored, so you stay
+logged in across restarts), starts the application and opens the browser when it is ready.
+
+On other systems:
+
 ```bash
 ./mvnw spring-boot:run
 ```
 
 Spring Boot's Docker Compose support starts PostgreSQL from `compose.yaml` automatically, and Flyway
-creates the schema. The API is available at `http://localhost:8080` and the documentation at
-`http://localhost:8080/swagger-ui.html`.
+creates the schema. The web interface is available at `http://localhost:8080` and the API documentation
+at `http://localhost:8080/swagger-ui.html`.
 
 Without `JWT_SECRET` set, a random signing key is generated at startup (development only).
 Tokens then stop working after a restart.
@@ -154,6 +164,9 @@ fictional data. The demo account is reset at startup and every night.
 - Users can **export** all their data and **delete** their account; deletion cascades to all their data in the database.
 - A nightly **retention job** removes saved search hits older than 90 days and expired refresh tokens.
 - Only data needed for the features is stored from job ads (no contact persons).
+- The web interface renders all data with `textContent` (never `innerHTML`) and only allows `http`/`https`
+  links, so content from job ads cannot inject scripts. Tokens are kept in `sessionStorage` and cleared
+  when the tab is closed.
 
 ## Testing
 
@@ -180,4 +193,4 @@ Job ads come from the [JobSearch API](https://jobsearch.api.jobtechdev.se) by Jo
 - The entry-level filter combines Platsbanken's flags with text rules, which cannot catch every case.
   Ads where the text contradicts the flags are shown with a warning rather than hidden.
 - Registration reveals whether an email is already registered. Email verification would remove this.
-- No frontend yet – the API is used through Swagger UI or any HTTP client.
+- The web interface is intentionally minimal and has no automated browser tests.

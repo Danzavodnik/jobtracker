@@ -51,6 +51,8 @@ public class SecurityConfig {
                         // Hälsokontroll för driftmiljön och API-dokumentationen är öppna.
                         // Själva API-anropen i dokumentationen kräver fortfarande en token.
                         .requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        // Webbgränssnittet (HTML, CSS, JavaScript). Datan hämtas via API:et, som kräver inloggning.
+                        .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico").permitAll()
                         .anyRequest().authenticated())
                 // Läs "Authorization: Bearer <token>" och validera JWT:n
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()));

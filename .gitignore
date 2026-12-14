@@ -34,3 +34,4 @@ build/
 
 ### Hemligheter ###
 .env
+.jwt-secret
