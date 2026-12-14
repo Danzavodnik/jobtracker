@@ -1,0 +1,78 @@
+package se.danzavodnik.jobtracker.platsbanken;
+
+import org.springframework.stereotype.Service;
+import se.danzavodnik.jobtracker.jobapplication.ApplicationSource;
+import se.danzavodnik.jobtracker.jobapplication.JobApplication;
+import se.danzavodnik.jobtracker.jobapplication.JobApplicationRepository;
+import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenAd;
+import se.danzavodnik.jobtracker.platsbanken.api.PlatsbankenSearchResponse;
+import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenAdResponse;
+import se.danzavodnik.jobtracker.platsbanken.dto.PlatsbankenSearchResult;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Ingen @Transactional på klassen: HTTP-anrop till Platsbanken ska inte göras
+ * medan en databastransaktion hålls öppen. Repository-metoderna har egna, korta transaktioner.
+ */
+@Service
+public class PlatsbankenService {
+
+    static final String UNKNOWN_EMPLOYER = "Unknown employer";
+    private static final int MAX_TEXT_LENGTH = 200;
+
+    private final PlatsbankenClient client;
+    private final JobApplicationRepository repository;
+
+    public PlatsbankenService(PlatsbankenClient client, JobApplicationRepository repository) {
+        this.client = client;
+        this.repository = repository;
+    }
+
+    public PlatsbankenSearchResult search(String query, int limit, int offset) {
+        PlatsbankenSearchResponse response = client.search(query, limit, offset);
+        List<PlatsbankenAd> hits = response.hitsOrEmpty();
+
+        // En enda databasfråga för alla annonser i stället för en per annons
+        List<String> adIds = hits.stream().map(PlatsbankenAd::id).toList();
+        Set<String> importedIds = repository.findByExternalIdIn(adIds).stream()
+                .map(JobApplication::getExternalId)
+                .collect(Collectors.toSet());
+
+        List<PlatsbankenAdResponse> ads = hits.stream()
+                .map(ad -> PlatsbankenAdResponse.from(ad, importedIds.contains(ad.id())))
+                .toList();
+
+        return new PlatsbankenSearchResult(response.totalCount(), ads);
+    }
+
+    public JobApplication importAd(String adId) {
+        if (repository.existsByExternalId(adId)) {
+            throw new AdAlreadyImportedException(adId);
+        }
+
+        PlatsbankenAd ad = client.findAd(adId)
+                .orElseThrow(() -> new PlatsbankenAdNotFoundException(adId));
+
+        String company = ad.employerName() != null ? ad.employerName() : UNKNOWN_EMPLOYER;
+        JobApplication application = new JobApplication(
+                truncate(ad.headline()), truncate(company), ApplicationSource.PLATSBANKEN);
+        application.setExternalId(ad.id());
+        application.setLocation(truncate(ad.location()));
+        application.setUrl(ad.webpageUrl());
+        if (ad.applicationDeadline() != null) {
+            application.setDeadline(ad.applicationDeadline().toLocalDate());
+        }
+
+        return repository.save(application);
+    }
+
+    private static String truncate(String text) {
+        if (text == null || text.length() <= MAX_TEXT_LENGTH) {
+            return text;
+        }
+        return text.substring(0, MAX_TEXT_LENGTH);
+    }
+}
