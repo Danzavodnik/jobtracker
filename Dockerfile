@@ -1,5 +1,5 @@
 # ---- Steg 1: bygg jar-filen ----
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /app
 
 # Beroenden hämtas i ett eget lager, så att de inte laddas ner igen när bara koden ändras
